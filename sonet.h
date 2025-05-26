@@ -1,0 +1,93 @@
+#ifndef SONET_H
+#define SONET_H
+
+#include "xbasic_types.h"
+
+#define PROTOCOL_UNICAN
+//#define PROTOCOL_HICAN
+//#define USED_CAN_PROTOCOL PROTOCOL_HICAN
+
+#define CANBUS_BCK_ADDR   0x0001
+#define CANBUS_SONET_ADDR 0x002F
+
+#define HICAN_RSSA_ADDR		0x21
+#define HICAN_SONET_ADDR	0x23
+
+#define N_OF_COL_FS						8
+#define N_OF_ROWS_FS					8
+#define N_OF_PIX_FS   					(N_OF_COL_FS*N_OF_ROWS_FS)
+
+#define N_OF_PIX_SPECTRUM				4
+#define N_OF_PIX_LIMB					6
+
+#define N_OF_FRAMES_D1_V0 				100
+
+
+typedef struct
+{
+	u16 w_0xFFFE; //common for all arrays
+	u16 data_id; //identifies specific array
+	u16 array_size; // number of bytes in sci data
+	u16 magic_word; //for data searching
+} SonetHeader;
+
+typedef struct
+{
+	u16 pixels_fs[N_OF_PIX_FS];
+	u16 pixels_limb[N_OF_PIX_LIMB];
+	u16 pixels_spectrum[N_OF_PIX_SPECTRUM];
+
+} Sonet_sensors_AURA_1;
+
+typedef struct
+{
+	u32 pixels_fs[N_OF_PIX_FS];
+	u32 pixels_limb[N_OF_PIX_LIMB];
+	u32 pixels_spectrum[N_OF_PIX_SPECTRUM];
+} Sonet_sensors_AURA_1_int;
+
+
+typedef struct
+{
+	u32 n_gtu; /*Number of GTUs from the last PPS*/
+	u32 unix_time; /*Number of seconds from power-on. This time can be adjusted to a battery time*/
+} TimeStamp_dual;
+
+typedef struct
+{
+	// Unix timestamp
+	TimeStamp_dual ts;
+	// Flags
+	u8 trig_type;
+	u8 hv1;
+	u8 hv2;
+	u8 hv3;
+	Sonet_sensors_AURA_1 frames[N_OF_FRAMES_D1_V0];
+} DATA_TYPE_SON_L1_V0;
+
+typedef struct
+{
+	SonetHeader sh;
+	DATA_TYPE_SON_L1_V0 payload;
+}
+Z_DATA_TYPE_SON_L1_V0;
+
+
+#define CMD_MONITORING_ON		0x01
+#define CMD_MONITORING_OFF		0x02
+#define CMD_ACQUIRE				0x03
+#define CMD_SAVE_TO_CATALOG		0x04
+
+#define CMD_GET_PPS_CNT			0x10
+#define CMD_SET_PPS_INTERNAL	0x11
+
+#define CMD_BREAKDOWN_MODE		0x20
+#define CMD_BREAKDOWN_			0x21
+
+#define CMD_SET_UNIXTIME		0xF6
+#define CMD_GET_UNIXTIME		0xF7
+
+#define CANBUS_DATA_ID	0x00F0
+
+
+#endif
