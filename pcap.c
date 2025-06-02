@@ -1,682 +1,281 @@
-/*****************************************************************************
-* Copyright (c) 2012 - 2020 Xilinx, Inc.  All rights reserved.
-* SPDX-License-Identifier: MIT
-******************************************************************************/
+//@file pcap.c
+#include "pcap.h" // Включите общий заголовочный файл
+#include "ff.h" // Для FatFs
 
-/*****************************************************************************/
-/**
-*
-* @file pcap.c
-*
-* Contains code for enabling and accessing the PCAP
-*
-* <pre>
-* MODIFICATION HISTORY:
-*
-* Ver	Who	Date		Changes
-* ----- ---- -------- -------------------------------------------------------
-* 1.00a ecm	02/10/10	Initial release
-* 2.00a jz	05/28/11	Add SD support
-* 2.00a mb	25/05/12	using the EDK provided devcfg driver
-* 						Nand/SD encryption and review comments
-* 3.00a mb  16/08/12	Added the poll function
-*						Removed the FPGA_RST_CTRL define
-*						Added the flag for NON PS instantiated bitstream
-* 4.00a sgd 02/28/13	Fix for CR#681014 - ECC init in FSBL should not call
-*                                           fabric_init()
-* 						Fix for CR#689026 - FSBL doesn't hold PL resets active
-* 						                    during bit download
-* 						Fix for CR#699475 - FSBL functionality is broken and
-* 						                    its not able to boot in QSPI/NAND
-* 						                    bootmode
-*						Fix for CR#705664 - FSBL fails to decrypt the
-*						                    bitstream when the image is AES
-*						                    encrypted using non-zero key value
-* 6.00a kc  08/30/13    Fix for CR#722979 - Provide customer-friendly
-*                                           changelogs in FSBL
-* 7.00a kc	10/25/13	Fix for CR#724620 - How to handle PCAP_MODE after
-*						                    bitstream configuration
-*						Fix for CR#726178 - FabricInit() PROG_B is kept active
-*						                    for 5mS.
-* 						Fix for CR#731839 - FSBL has to check the
-* 											HMAC error status after decryption
-*			12/04/13	Fix for CR#764382 - How to handle PCAP_MODE after
-*						                    bitstream configuration - PCAP_MODE
-*											and PCAP_PR bits are not modified
-* 8.00a kc  2/20/14		Fix for CR#775631 - FSBL: FsblGetGlobalTimer() 
-*						is not proper
-* 10.00a kc 07/24/14    Fix for CR#809336 - Minor code cleanup
-* 13.00a ssc 04/10/15   Fix for CR#846899 - Corrected logic to clear
-*                                           DMA done count
-* 15.00a gan 07/21/16   Fix for CR# 953654 -(2016.3)FSBL -
-* 											In pcap.c/pcap.h/main.h,
-* 											Fabric Initialization sequence
-* 											is modified to check the PL power
-* 											before sequence starts and checking
-* 											INIT_B reset status twice in case
-* 											of failure.
-* 16.00a gan 08/02/16   Fix for CR# 955897 -(2016.3)FSBL -
-* 											In pcap.c, check pl power
-* 											through MCTRL register for
-* 											3.0 and later versions of silicon.
-* </pre>
-*
-* @note
-*
-******************************************************************************/
-
-/***************************** Include Files *********************************/
-
-#include "pcap.h"
-//#include "nand.h"		/* For NAND geometry information */
-#include "fsbl.h"
-//#include "image_mover.h"	/* For MoveImage */
-#include "xparameters.h"
-#include "xil_exception.h"
-#include "xdevcfg.h"
-#include "sleep.h"
-#include "xtime_l.h"
-
-#ifdef XPAR_XWDTPS_0_BASEADDR
-#include "xwdtps.h"
-#endif
-/************************** Constant Definitions *****************************/
-/*
- * The following constants map to the XPAR parameters created in the
- * xparameters.h file. They are only defined here such that a user can easily
- * change all the needed parameters in one place.
- */
-
-#define DCFG_DEVICE_ID		XPAR_XDCFG_0_DEVICE_ID
-
-/**************************** Type Definitions *******************************/
-
-/***************** Macros (Inline Functions) Definitions *********************/
-
-/************************** Function Prototypes ******************************/
-extern int XDcfgPollDone(u32 MaskValue, u32 MaxCount);
-
-/************************** Variable Definitions *****************************/
-/* Devcfg driver instance */
+// Объявляем статическую переменную для драйвера PCAP
 static XDcfg DcfgInstance;
-XDcfg *DcfgInstPtr;
-extern u32 Silicon_Version;
-#ifdef XPAR_XWDTPS_0_BASEADDR
-extern XWdtPs Watchdog;	/* Instance of WatchDog Timer	*/
-#endif
 
-int word_counter;
+// Эти макросы должны быть в .h файле
+// #define PCAP_TRANSFER_TIMEOUT_US    1000000
+// #define PCAP_CFG_RDY_TIMEOUT_US     5000000
+// #define XDCFG_STATUS_ALL_CLEARABLE_MASK ... // Это тоже в .h
 
-/******************************************************************************/
-/**
-*
-* This function transfer data using PCAP
-*
-* @param 	SourceDataPtr is a pointer to where the data is read from
-* @param 	DestinationDataPtr is a pointer to where the data is written to
-* @param 	SourceLength is the length of the data to be moved in words
-* @param 	DestinationLength is the length of the data to be moved in words
-* @param 	SecureTransfer indicated the encryption key location, 0 for
-* 			non-encrypted
-*
-* @return
-*		- XST_SUCCESS if the transfer is successful
-*		- XST_FAILURE if the transfer fails
-*
-* @note		 None
-*
-****************************************************************************/
-u32 PcapDataTransfer(u32 *SourceDataPtr, u32 *DestinationDataPtr,
-				u32 SourceLength, u32 DestinationLength, u32 SecureTransfer)
-{
-	u32 Status;
-	u32 IntrStsReg;
-	u32 PcapTransferType = XDCFG_CONCURRENT_NONSEC_READ_WRITE;
+// Добавляем глобальную переменную для буфера чтения из файла
+// Выравнивание по 4 байтам критично для DMA
+#define BIG_ARRAY_SIZE 4096 // Например, 4KB, кратно 512 и 4
+u8 big_array4bit[BIG_ARRAY_SIZE] __attribute__((aligned(4)));
 
-	/*
-	 * Check for secure transfer
-	 */
-	if (SecureTransfer) {
-		PcapTransferType = XDCFG_CONCURRENT_SECURE_READ_WRITE;
-	}
 
-#ifdef FSBL_PERF
-	XTime tXferCur = 0;
-	FsblGetGlobalTime(&tXferCur);
-#endif
+int PcapConfig_Prepare() {
+    XDcfg *DcfgPtr = &DcfgInstance; // Используем глобальный экземпляр
+    int Status;
+    XDcfg_Config *ConfigPtr;
 
-	/*
-	 * Clear the PCAP status registers
-	 */
-	Status = ClearPcapStatus();
-	if (Status != XST_SUCCESS) {
-		xil_printf("PCAP_CLEAR_STATUS_FAIL \r\n");
-		return XST_FAILURE;
-	}
+    ConfigPtr = XDcfg_LookupConfig(XPAR_XDCFG_0_DEVICE_ID);
+    if (ConfigPtr == NULL) {
+        xil_printf("ERROR: PCAP_Prepare: XDcfg_LookupConfig failed.\r\n");
+        return XST_FAILURE;
+    }
 
-#ifdef	XPAR_XWDTPS_0_BASEADDR
-	/*
-	 * Prevent WDT reset
-	 */
-	XWdtPs_RestartWdt(&Watchdog);
-#endif
+    Status = XDcfg_CfgInitialize(DcfgPtr, ConfigPtr, ConfigPtr->BaseAddr);
+    if (Status != XST_SUCCESS) {
+        xil_printf("ERROR: PCAP_Prepare: XDcfg_CfgInitialize failed with status %d.\r\n", Status);
+        return XST_FAILURE;
+    }
 
-	/*
-	 * PCAP single DMA transfer setup
-	 */
-	SourceDataPtr = (u32*)((u32)SourceDataPtr | PCAP_LAST_TRANSFER);
-	DestinationDataPtr = (u32*)((u32)DestinationDataPtr | PCAP_LAST_TRANSFER);
+    xil_printf("PCAP: Initializing DevCfg for bitstream loading...\r\n");
 
-	/*
-	 * Transfer using Device Configuration
-	 */
-	Status = XDcfg_Transfer(DcfgInstPtr, (u8 *)SourceDataPtr,
-					SourceLength,
-					(u8 *)DestinationDataPtr,
-					DestinationLength, PcapTransferType);
-	if (Status != XST_SUCCESS) {
-		xil_printf("Status of XDcfg_Transfer = %lu \r \n",Status);
-		return XST_FAILURE;
-	}
+    // Очищаем соответствующие статусы в регистре статуса (если они очищаемы)
+    XDcfg_SetStatusRegister(DcfgPtr, XDCFG_STATUS_CLEARABLE_MASK);
+    // Очищаем все ошибки в регистре прерываний
+    XDcfg_IntrClear(DcfgPtr, XDCFG_IXR_ERROR_FLAGS_MASK | XDCFG_IXR_DMA_DONE_MASK);
 
-	/*
-	 * Dump the PCAP registers
-	 */
-	PcapDumpRegisters();
+    XDcfg_SetControlRegister(DcfgPtr, XDCFG_CTRL_PCAP_MODE_MASK);
+    xil_printf("XDcfg_GetControlRegister(DcfgPtr)=0x%08x\n\r", XDcfg_GetControlRegister(DcfgPtr));
+    XDcfg_SetLockRegister(DcfgPtr, 0);
 
-	/*
-	 * Poll for the DMA done
-	 */
-	Status = XDcfgPollDone(XDCFG_IXR_DMA_DONE_MASK, MAX_COUNT);
-	if (Status != XST_SUCCESS) {
-		xil_printf("PCAP_DMA_DONE_FAIL \r\n");
-		return XST_FAILURE;
-	}
-
-	xil_printf( "DMA Done ! \n\r");
-		
-	/*
-	 * Check for errors
-	 */
-	IntrStsReg = XDcfg_IntrGetStatus(DcfgInstPtr);
-	if (IntrStsReg & FSBL_XDCFG_IXR_ERROR_FLAGS_MASK) {
-		xil_printf( "Errors in PCAP \r\n");
-		return XST_FAILURE;
-	}
-
-	/*
-	 * For Performance measurement
-	 */
-#ifdef FSBL_PERF
-	XTime tXferEnd = 0;
-	xil_printf( "Time taken is ");
-	FsblMeasurePerfTime(tXferCur,tXferEnd);
-#endif
-
-	word_counter = 0;
-
-	return XST_SUCCESS;
+    xil_printf("PCAP: DevCfg prepared.\r\n");
+    return XST_SUCCESS;
 }
 
 
-/******************************************************************************/
-/**
-*
-* This function loads PL partition using PCAP
-*
-* @param 	SourceDataPtr is a pointer to where the data is read from
-* @param 	DestinationDataPtr is a pointer to where the data is written to
-* @param 	SourceLength is the length of the data to be moved in words
-* @param 	DestinationLength is the length of the data to be moved in words
-* @param 	SecureTransfer indicated the encryption key location, 0 for
-* 			non-encrypted
-*
-* @return
-*		- XST_SUCCESS if the transfer is successful
-*		- XST_FAILURE if the transfer fails
-*
-* @note		 None
-*
-****************************************************************************/
-u32 PcapLoadPartition(u32 *SourceDataPtr, u32 *DestinationDataPtr,
-		u32 SourceLength, u32 DestinationLength, u32 SecureTransfer)
-{
-	u32 Status;
-	u32 IntrStsReg;
-	u32 PcapTransferType = XDCFG_NON_SECURE_PCAP_WRITE;
+int PcapConfig_TransferSingleChunk(const u8 *ChunkData, u32 ChunkBytes) {
+    XDcfg *DcfgPtr = &DcfgInstance; // Используем глобальный экземпляр
+    int Status;
+    u32 CurrentChunkWords;
+    u32 Timeout;
+    u32 CurrentIntStatus;
 
-	/*
-	 * Check for secure transfer
-	 */
-	if (SecureTransfer) {
-		PcapTransferType = XDCFG_SECURE_PCAP_WRITE;
-	}
+    if (ChunkBytes % 4 != 0) {
+        xil_printf("ERROR: PcapConfig_TransferSingleChunk: ChunkBytes (%u) must be a multiple of 4 bytes.\r\n", ChunkBytes);
+        return XST_FAILURE;
+    }
 
-#ifdef FSBL_PERF
-	XTime tXferCur = 0;
-	FsblGetGlobalTime(&tXferCur);
-#endif
+    if (ChunkData == NULL || ChunkBytes == 0) {
+        xil_printf("ERROR: PcapConfig_TransferSingleChunk: ChunkData is NULL or ChunkBytes is 0.\r\n");
+        return XST_FAILURE;
+    }
 
-	/*
-	 * Clear the PCAP status registers
-	 */
-	Status = ClearPcapStatus();
-	if (Status != XST_SUCCESS) {
-		xil_printf("PCAP_CLEAR_STATUS_FAIL \r\n");
-		return XST_FAILURE;
-	}
+    CurrentChunkWords = ChunkBytes / 4;
 
-	/*
-	 * For Bitstream case destination address will be 0xFFFFFFFF
-	 */
-	DestinationDataPtr = (u32*)XDCFG_DMA_INVALID_ADDRESS;
+    xil_printf("PCAP: Transferring single chunk, size %u bytes (%u words)...\r\n",
+               ChunkBytes, CurrentChunkWords);
 
-	/*
-	 * New Bitstream download initialization sequence
-	 */
-	Status = FabricInit();
-	if (Status != XST_SUCCESS) {
-		return XST_FAILURE;
-	}
+    Status = XDcfg_Transfer(DcfgPtr, (u32 *)ChunkData, CurrentChunkWords,
+                            NULL, 0, XDCFG_NON_SECURE_PCAP_WRITE);
+    if (Status != XST_SUCCESS) {
+        xil_printf("ERROR: PcapConfig_TransferSingleChunk: XDcfg_Transfer failed with status %d.\r\n", Status);
+        return XST_FAILURE;
+    }
 
+    Timeout = PCAP_TRANSFER_TIMEOUT_US;
+    // Ожидаем либо XDCFG_IXR_DMA_DONE_MASK, либо XDCFG_IXR_D_P_DONE_MASK
+    while (!((CurrentIntStatus = XDcfg_IntrGetStatus(DcfgPtr)) & (XDCFG_IXR_DMA_DONE_MASK | XDCFG_IXR_D_P_DONE_MASK)) && Timeout > 0) {
+        Timeout--;
+    }
 
-#ifdef	XPAR_XWDTPS_0_BASEADDR
-	/*
-	 * Prevent WDT reset
-	 */
-	XWdtPs_RestartWdt(&Watchdog);
-#endif
+    if (Timeout == 0) {
+        xil_printf("ERROR: PcapConfig_TransferSingleChunk: DMA timeout. Interrupt Status: 0x%X\r\n", CurrentIntStatus);
+        if (CurrentIntStatus & XDCFG_IXR_ERROR_FLAGS_MASK) {
+             xil_printf("     AXI/DMA related Error detected in Interrupt Status.\r\n");
+        }
+        return XST_FAILURE;
+    }
 
-	/*
-	 * PCAP single DMA transfer setup
-	 */
-	SourceDataPtr = (u32*)((u32)SourceDataPtr | PCAP_LAST_TRANSFER);
-	DestinationDataPtr = (u32*)((u32)DestinationDataPtr | PCAP_LAST_TRANSFER);
+    XDcfg_IntrClear(DcfgPtr, XDCFG_IXR_DMA_DONE_MASK | XDCFG_IXR_D_P_DONE_MASK | XDCFG_IXR_ERROR_FLAGS_MASK);
 
-	/*
-	 * Transfer using Device Configuration
-	 */
-	Status = XDcfg_Transfer(DcfgInstPtr, (u8 *)SourceDataPtr,
-					SourceLength,
-					(u8 *)DestinationDataPtr,
-					DestinationLength, PcapTransferType);
-	if (Status != XST_SUCCESS) {
-		xil_printf( "Status of XDcfg_Transfer = %lu \r \n",Status);
-		return XST_FAILURE;
-	}
-
-
-	/*
-	 * Dump the PCAP registers
-	 */
-	PcapDumpRegisters();
-
-
-	/*
-	 * Poll for the DMA done
-	 */
-	Status = XDcfgPollDone(XDCFG_IXR_DMA_DONE_MASK, MAX_COUNT);
-	if (Status != XST_SUCCESS) {
-		xil_printf( "PCAP_DMA_DONE_FAIL \r\n");
-		return XST_FAILURE;
-	}
-
-	xil_printf( "DMA Done ! \n\r");
-
-	/*
-	 * Poll for FPGA Done
-	 */
-	Status = XDcfgPollDone(XDCFG_IXR_PCFG_DONE_MASK, MAX_COUNT);
-	if (Status != XST_SUCCESS) {
-		xil_printf( "PCAP_FPGA_DONE_FAIL\r\n");
-		return XST_FAILURE;
-	}
-
-	xil_printf( "FPGA Done ! \n\r");
-	
-	/*
-	 * Check for errors
-	 */
-	IntrStsReg = XDcfg_IntrGetStatus(DcfgInstPtr);
-	if (IntrStsReg & FSBL_XDCFG_IXR_ERROR_FLAGS_MASK) {
-		xil_printf( "Errors in PCAP \r\n");
-		return XST_FAILURE;
-	}
-
-	/*
-	 * For Performance measurement
-	 */
-#ifdef FSBL_PERF
-	XTime tXferEnd = 0;
-	xil_printf( "Time taken is ");
-	FsblMeasurePerfTime(tXferCur,tXferEnd);
-#endif
-
-	return XST_SUCCESS;
+    return XST_SUCCESS;
 }
 
-/******************************************************************************/
-/**
-*
-* This function Initializes the PCAP driver.
-*
-* @param	none
-*
-* @return
-*		- XST_SUCCESS if the pcap driver initialization is successful
-*		- XST_FAILURE if the pcap driver initialization fails
-*
-* @note	 none
-*
-****************************************************************************/
-int InitPcap(void)
-{
-	XDcfg_Config *ConfigPtr;
-	int Status = XST_SUCCESS;
-	DcfgInstPtr = &DcfgInstance;
 
-	/*
-	 * Initialize the Device Configuration Interface driver.
-	 */
-	ConfigPtr = XDcfg_LookupConfig(DCFG_DEVICE_ID);
+int PcapConfig_Finalize() {
+    XDcfg *DcfgPtr = &DcfgInstance; // Используем глобальный экземпляр
+    u32 Timeout;
+    u32 CurrentStatusReg;
+    u32 CurrentIntStatus;
 
-	Status = XDcfg_CfgInitialize(DcfgInstPtr, ConfigPtr,
-					ConfigPtr->BaseAddr);
-	if (Status != XST_SUCCESS) {
-		xil_printf(  "XDcfg_CfgInitialize failed \n\r");
-		return XST_FAILURE;
-	}
+    xil_printf("PCAP: Waiting for configuration ready (FPGA_DONE)...\r\n");
 
-	return XST_SUCCESS;
+    Timeout = PCAP_CFG_RDY_TIMEOUT_US;
+    while (!((CurrentStatusReg = XDcfg_GetStatusRegister(DcfgPtr)) & XDCFG_STATUS_PCFG_INIT_MASK) && Timeout > 0) {
+        Timeout--;
+    }
+
+    if (Timeout == 0) {
+        xil_printf("ERROR: PCAP_Finalize: PL Configuration Ready timeout. Status Register: 0x%X\r\n", CurrentStatusReg);
+        return XST_FAILURE;
+    }
+
+    CurrentIntStatus = XDcfg_IntrGetStatus(DcfgPtr);
+
+    if (CurrentIntStatus & (XDCFG_IXR_PCFG_HMAC_ERR_MASK | XDCFG_IXR_PCFG_SEU_ERR_MASK)) {
+        xil_printf("ERROR: PCAP_Finalize: Bitstream integrity (HMAC/SEU) error detected! Interrupt Status: 0x%X\r\n", CurrentIntStatus);
+        return XST_FAILURE;
+    }
+    if (CurrentIntStatus & XDCFG_IXR_ERROR_FLAGS_MASK) {
+        xil_printf("ERROR: PCAP_Finalize: AXI or other critical error during configuration! Interrupt Status: 0x%X\r\n", CurrentIntStatus);
+        return XST_FAILURE;
+    }
+    if (CurrentStatusReg & XDCFG_STATUS_ILLEGAL_APB_ACCESS_MASK) {
+        xil_printf("ERROR: PCAP_Finalize: Illegal APB access detected! Status Register: 0x%X\r\n", CurrentStatusReg);
+        return XST_FAILURE;
+    }
+
+    XDcfg_DisablePCAP(DcfgPtr);
+    XDcfg_SetStatusRegister(DcfgPtr, XDCFG_STATUS_CLEARABLE_MASK);
+    XDcfg_IntrClear(DcfgPtr, XDCFG_IXR_ALL_MASK);
+
+    xil_printf("PCAP: Bitstream loaded successfully. PL is configured.\r\n");
+    return XST_SUCCESS;
 }
-/******************************************************************************/
-/**
-*
-* This function programs the Fabric for use.
-*
-* @param	None
-*
-* @return
-*		- XST_SUCCESS if the Fabric  initialization is successful
-*		- XST_FAILURE if the Fabric  initialization fails
-* @note		None
-*
-****************************************************************************/
-u32 FabricInit(void)
-{
-	u32 PcapReg; 
-	u32 PcapCtrlRegVal;
-	u32 StatusReg;
-	u32 MctrlReg;
-	u32 PcfgInit;
-	u32 TimerExpired=0;
-	XTime tCur=0;
-	XTime tEnd=0;
 
+// Функции `PcapDumpRegisters` и `IsPlConfigured` (если она использует DcfgInstance напрямую)
+// могут быть здесь же.
 
-	/*
-	 * Set Level Shifters DT618760 - PS to PL enabling
-	 */
-	Xil_Out32(PS_LVL_SHFTR_EN, LVL_PS_PL);
-	xil_printf( "Level Shifter Value = 0x%lx \r\n",
-				Xil_In32(PS_LVL_SHFTR_EN));
+// Функция IsPlConfigured (Если она использует DcfgInstance напрямую)
+int IsPlConfigured_Internal(void) { // Переименовал, чтобы не конфликтовать, если есть внешняя
+    XDcfg *DcfgPtr = &DcfgInstance; // Используем глобальный экземпляр
+    u32 StatusReg = XDcfg_GetStatusRegister(DcfgPtr);
 
-	/*
-	 * Get DEVCFG controller settings
-	 */
-	PcapReg = XDcfg_ReadReg(DcfgInstPtr->Config.BaseAddr,
-				XDCFG_CTRL_OFFSET);
-
-	/*
-	 * Check the PL power status
-	 */
-	//if(Silicon_Version >= SILICON_VERSION_3)
-	{
-		MctrlReg = XDcfg_GetMiscControlRegister(DcfgInstPtr);
-
-		if((MctrlReg & XDCFG_MCTRL_PCAP_PCFG_POR_B_MASK) !=
-				XDCFG_MCTRL_PCAP_PCFG_POR_B_MASK)
-		{
-			xil_printf( "Fabric not powered up\r\n");
-			return XST_FAILURE;
-		}
-	}
-
-
-	/*
-	 * Setting PCFG_PROG_B signal to high
-	 */
-	XDcfg_WriteReg(DcfgInstPtr->Config.BaseAddr, XDCFG_CTRL_OFFSET,
-				(PcapReg | XDCFG_CTRL_PCFG_PROG_B_MASK));
-
-	/*
-	 * Check for AES source key
-	 */
-	PcapCtrlRegVal = XDcfg_GetControlRegister(DcfgInstPtr);
-	if (PcapCtrlRegVal & XDCFG_CTRL_PCFG_AES_FUSE_MASK) {
-	/*
-	 * 5msec delay
-	 */
-		usleep(5000);
-	}
-	
-	/*
-	 * Setting PCFG_PROG_B signal to low
-	 */
-	XDcfg_WriteReg(DcfgInstPtr->Config.BaseAddr, XDCFG_CTRL_OFFSET,
-				(PcapReg & ~XDCFG_CTRL_PCFG_PROG_B_MASK));
-
-	/*
-	 * Check for AES source key
-	 */
-	if (PcapCtrlRegVal & XDCFG_CTRL_PCFG_AES_FUSE_MASK) {
-	/*
-	 * 5msec delay
-	 */
-		usleep(5000);
-	}
-
-	/*
-	 * Polling the PCAP_INIT status for Reset or timeout
-	 */
-
-	XTime_GetTime(&tCur);
-	do
-	{
-		PcfgInit = (XDcfg_GetStatusRegister(DcfgInstPtr) &
-				XDCFG_STATUS_PCFG_INIT_MASK);
-		if(PcfgInit == 0)
-		{
-			break;
-		}
-		XTime_GetTime(&tEnd);
-		if((u64)((u64)tCur + (COUNTS_PER_MILLI_SECOND*30)) > (u64)tEnd)
-		{
-			TimerExpired = 1;
-		}
-
-	} while(!TimerExpired);
-
-	if(TimerExpired == 1)
-	{
-		TimerExpired = 0;
-		/*
-		 * Came here due to expiration and PCAP_INIT is set.
-		 * Retry PCFG_PROG_B High -> Low again
-		 */
-
-		/*
-		 * Setting PCFG_PROG_B signal to high
-		 */
-		XDcfg_WriteReg(DcfgInstPtr->Config.BaseAddr, XDCFG_CTRL_OFFSET,
-					(PcapReg | XDCFG_CTRL_PCFG_PROG_B_MASK));
-
-		/*
-		 * Check for AES source key
-		 */
-		PcapCtrlRegVal = XDcfg_GetControlRegister(DcfgInstPtr);
-		if (PcapCtrlRegVal & XDCFG_CTRL_PCFG_AES_FUSE_MASK) {
-			/*
-			 * 5msec delay
-			 */
-			usleep(5000);
-		}
-
-		/*
-		 * Setting PCFG_PROG_B signal to low
-		 */
-		XDcfg_WriteReg(DcfgInstPtr->Config.BaseAddr, XDCFG_CTRL_OFFSET,
-					(PcapReg & ~XDCFG_CTRL_PCFG_PROG_B_MASK));
-
-		/*
-		 * Check for AES source key
-		 */
-		if (PcapCtrlRegVal & XDCFG_CTRL_PCFG_AES_FUSE_MASK) {
-			/*
-			 * 5msec delay
-			 */
-			usleep(5000);
-		}
-		/*
-		 * Polling the PCAP_INIT status for Reset or timeout (second iteration)
-		 */
-
-		XTime_GetTime(&tCur);
-		do
-		{
-			PcfgInit = (XDcfg_GetStatusRegister(DcfgInstPtr) &
-					XDCFG_STATUS_PCFG_INIT_MASK);
-			if(PcfgInit == 0)
-			{
-				break;
-			}
-			XTime_GetTime(&tEnd);
-			if((u64)((u64)tCur + (COUNTS_PER_MILLI_SECOND*30)) > (u64)tEnd)
-			{
-				TimerExpired = 1;
-			}
-
-		} while(!TimerExpired);
-
-		if(TimerExpired == 1)
-		{
-			/*
-			 * Came here due to PCAP_INIT is not getting reset
-			 * for PCFG_PROG_B signal High -> Low
-			 */
-			xil_printf( "Fabric Init failed\r\n");
-			return XST_FAILURE;
-		}
-	}
-
-	/*
-	 * Setting PCFG_PROG_B signal to high
-	 */
-	XDcfg_WriteReg(DcfgInstPtr->Config.BaseAddr, XDCFG_CTRL_OFFSET,
-			(PcapReg | XDCFG_CTRL_PCFG_PROG_B_MASK));
-
-	/*
-	 * Polling the PCAP_INIT status for Set
-	 */
-	while(!(XDcfg_GetStatusRegister(DcfgInstPtr) &
-			XDCFG_STATUS_PCFG_INIT_MASK));
-
-	/*
-	 * Get Device configuration status
-	 */
-	StatusReg = XDcfg_GetStatusRegister(DcfgInstPtr);
-	xil_printf( "Devcfg Status register = 0x%lx \r\n",StatusReg);
-
-	xil_printf( "PCAP:Fabric is Initialized done\r\n");
-
-	return XST_SUCCESS;
+    if (StatusReg & XDCFG_STATUS_PCFG_INIT_MASK) {
+        xil_printf("FPGA_DONE is asserted (PL is configured and ready).\r\n");
+        return 1;
+    } else {
+        xil_printf("FPGA_DONE is not asserted (PL is not configured or an error occurred). Current Status Register: 0x%X\r\n", StatusReg);
+        u32 IntrStatusReg = XDcfg_IntrGetStatus(DcfgPtr);
+        if (IntrStatusReg & (XDCFG_IXR_PCFG_HMAC_ERR_MASK | XDCFG_IXR_PCFG_SEU_ERR_MASK)) {
+            xil_printf("  Integrity (HMAC/SEU) Error detected. Interrupt Status: 0x%X\r\n", IntrStatusReg);
+        }
+        if (IntrStatusReg & (XDCFG_IXR_AXI_WERR_MASK | XDCFG_IXR_AXI_RERR_MASK)) {
+            xil_printf("  AXI Read/Write Error detected. Interrupt Status: 0x%X\r\n", IntrStatusReg);
+        }
+        if (StatusReg & XDCFG_STATUS_ILLEGAL_APB_ACCESS_MASK) {
+             xil_printf("  Illegal APB Access Error detected. Status Register: 0x%X\r\n", StatusReg);
+        }
+        return 0;
+    }
 }
-/******************************************************************************/
-/**
-*
-* This function Clears the PCAP status registers.
-*
-* @param	None
-*
-* @return
-*		- XST_SUCCESS if the pcap status registers are cleared
-*		- XST_FAILURE if errors are there
-*		- XST_DEVICE_BUSY if Pcap device is busy
-* @note		None
-*
-****************************************************************************/
-u32 ClearPcapStatus(void)
+
+//#define BIG_ARRAY4BIT_SIZE	(8192/16)
+
+//u8 big_array4bit[BIG_ARRAY4BIT_SIZE];
+static FIL fil;		/* File object */
+
+void LoadBitstream()
 {
+    u32 file_size;
+    u32 i;
+    u32 CurrentChunkBytes;
+    FRESULT res;
+    UINT br;
+    int Status = XST_SUCCESS; // Общий статус операции
 
-	u32 StatusReg;
-	u32 IntStatusReg;
+    PcapConfig_Prepare(); // Вызываем подготовку PCAP
 
-	/*
-	 * Clear it all, so if Boot ROM comes back, it can proceed
-	 */
-	XDcfg_IntrClear(DcfgInstPtr, 0xFFFFFFFF);
+    const char* bitstream_filename = "pl.bin";
 
-	/*
-	 * Get PCAP Interrupt Status Register
-	 */
-	IntStatusReg = XDcfg_IntrGetStatus(DcfgInstPtr);
-	if (IntStatusReg & FSBL_XDCFG_IXR_ERROR_FLAGS_MASK) {
-		xil_printf( "FATAL errors in PCAP %lx\r\n",
-				IntStatusReg);
-		return XST_FAILURE;
-	}
+    // Открытие файла один раз
+    res = f_open(&fil, bitstream_filename, FA_READ);
+    if (res != FR_OK) {
+        xil_printf("ERROR: File %s open failed: %d\n\r", bitstream_filename, res);
+        Status = XST_FAILURE;
+        goto end_load_bitstream; // Переходим к финализации/очистке
+    }
+    else
+    {
+    	xil_printf("The file %s is opened\n\r", bitstream_filename);
+    }
 
-	/*
-	 * Read the PCAP status register for DMA status
-	 */
-	StatusReg = XDcfg_GetStatusRegister(DcfgInstPtr);
+    file_size = f_size(&fil);
+    xil_printf("Size of %s: %lu bytes\n\r", bitstream_filename, (unsigned long)file_size);
 
-	xil_printf( "PCAP:StatusReg = 0x%.8lx\r\n", StatusReg);
+    if (file_size == 0) {
+        xil_printf("ERROR: File is empty or size retrieval failed.\n\r");
+        Status = XST_FAILURE;
+        goto close_file_and_end;
+    }
+    // Проверка, что file_size кратен 4
+    if (file_size % 4 != 0) {
+        xil_printf("WARNING: Bitstream file size (%lu) is not a multiple of 4 bytes. This may cause issues.\n\r", (unsigned long)file_size);
+        file_size = (file_size / 4) * 4; // Округляем вниз
+    }
 
-	/*
-	 * If the queue is full, return w/ XST_DEVICE_BUSY
-	 */
-	if ((StatusReg & XDCFG_STATUS_DMA_CMD_Q_F_MASK) ==
-			XDCFG_STATUS_DMA_CMD_Q_F_MASK) {
+    xil_printf("PCAP: Starting bitstream transfer (%lu bytes, chunk size %u bytes)...\r\n", (unsigned long)file_size, BIG_ARRAY_SIZE);
 
-		xil_printf( "PCAP_DEVICE_BUSY\r\n");
-		return XST_DEVICE_BUSY;
-	}
+    for(i = 0; i < file_size; i += CurrentChunkBytes) { // i увеличивается на фактически прочитанный chunk
+        u32 RemainingBytes = file_size - i;
+        CurrentChunkBytes = (RemainingBytes < BIG_ARRAY_SIZE) ? RemainingBytes : BIG_ARRAY_SIZE;
 
-	xil_printf( "PCAP:device ready\r\n");
+        // Если последний кусок не кратен 4 (что не должно произойти с bitstream, но на всякий случай)
+        if (CurrentChunkBytes % 4 != 0) {
+            xil_printf("WARNING: Adjusting last chunk size %u to be multiple of 4.\r\n", CurrentChunkBytes);
+            CurrentChunkBytes = (CurrentChunkBytes / 4) * 4;
+        }
+        if (CurrentChunkBytes == 0 && RemainingBytes > 0) { // Если осталось меньше 4 байт
+            xil_printf("ERROR: Remaining bytes too small for 4-byte aligned chunk. Aborting.\r\n");
+            Status = XST_FAILURE;
+            break;
+        }
 
-	/*
-	 * There are unacknowledged DMA commands outstanding
-	 */
-	if ((StatusReg & XDCFG_STATUS_DMA_CMD_Q_E_MASK) !=
-			XDCFG_STATUS_DMA_CMD_Q_E_MASK) {
+        // Перемещение по файлу
+        res = f_lseek(&fil, i);
+        if (res != FR_OK) {
+            xil_printf("ERROR: f_lseek failed at offset %lu: %d\n\r", (unsigned long)i, res);
+            Status = XST_FAILURE;
+            break;
+        }
 
-		IntStatusReg = XDcfg_IntrGetStatus(DcfgInstPtr);
+        // Чтение данных в буфер
+        res = f_read(&fil, (void*)big_array4bit, CurrentChunkBytes, &br);
+        if (res != FR_OK || br != CurrentChunkBytes) {
+            xil_printf("ERROR: f_read failed at offset %lu. Read: %u, Expected: %u, Result: %d\n\r",
+                       (unsigned long)i, br, CurrentChunkBytes, res);
+            Status = XST_FAILURE;
+            break;
+        }
+        xil_printf("Read %u bytes from 0x%X\r\n", br, i);
+        print("."); // Индикатор прогресса
 
-		if ((IntStatusReg & XDCFG_IXR_DMA_DONE_MASK) !=
-				XDCFG_IXR_DMA_DONE_MASK){
-			/*
-			 * Error state, transfer cannot occur
-			 */
-			xil_printf( "PCAP:IntStatus indicates error\r\n");
-			return XST_FAILURE;
-		}
-		else {
-			/*
-			 * clear out the status
-			 */
-			XDcfg_IntrClear(DcfgInstPtr, XDCFG_IXR_DMA_DONE_MASK);
-		}
-	}
+        // Передача одного куска через PCAP
+        Status = PcapConfig_TransferSingleChunk(big_array4bit, CurrentChunkBytes);
+        if (Status != XST_SUCCESS) {
+            xil_printf("ERROR: PCAP Transfer failed for chunk at offset 0x%X.\r\n", i);
+            break; // Выход из цикла при ошибке PCAP
+        }
+    }
 
-	if ((StatusReg & XDCFG_STATUS_DMA_DONE_CNT_MASK) != 0) {
-		XDcfg_SetStatusRegister(DcfgInstPtr, StatusReg |
-				XDCFG_STATUS_DMA_DONE_CNT_MASK);
-	}
+close_file_and_end:
+    f_close(&fil); // Закрываем файл после цикла
 
-	xil_printf( "PCAP:Clear done\r\n");
+end_load_bitstream:
+    // Финализация PCAP (вызывается в любом случае, чтобы очистить состояние)
+    int FinalizeStatus = PcapConfig_Finalize();
+    if (FinalizeStatus != XST_SUCCESS) {
+        xil_printf("ERROR: PCAP finalization failed.\r\n");
+        Status = FinalizeStatus; // Обновляем общий статус
+    }
 
-	return XST_SUCCESS;
+    if (Status == XST_SUCCESS) {
+        xil_printf("Overall Bitstream loading completed successfully.\r\n");
+    } else {
+        xil_printf("Overall Bitstream loading failed.\r\n");
+    }
+
+    // Проверка состояния FPGA_DONE
+    IsPlConfigured_Internal(); // Используем внутреннюю функцию
+
+    // ps7_post_config(); // Если это необходимо для вашего дизайна
+    // SlcrUnlock(); // Если это необходимо
 }
 
 /******************************************************************************/
@@ -741,159 +340,4 @@ void PcapDumpRegisters (void) {
 		XPS_DEV_CFG_APB_BASEADDR + XDCFG_MCTRL_OFFSET,
 		Xil_In32(XPS_DEV_CFG_APB_BASEADDR + XDCFG_MCTRL_OFFSET));
 }
-
-/******************************************************************************/
-/**
-*
-* This function Polls for the DMA done or FPGA done.
-*
-* @param	none
-*
-* @return
-*		- XST_SUCCESS if polling for DMA/FPGA done is successful
-*		- XST_FAILURE if polling for DMA/FPGA done fails
-*
-* @note		none
-*
-****************************************************************************/
-int XDcfgPollDone(u32 MaskValue, u32 MaxCount)
-{
-	int Count = MaxCount;
-	u32 IntrStsReg = 0;
-
-	/*
-	 * poll for the DMA done
-	 */
-	IntrStsReg = XDcfg_IntrGetStatus(DcfgInstPtr);
-	while ((IntrStsReg & MaskValue) !=
-				MaskValue) {
-		IntrStsReg = XDcfg_IntrGetStatus(DcfgInstPtr);
-		Count -=1;
-
-		if (IntrStsReg & FSBL_XDCFG_IXR_ERROR_FLAGS_MASK) {
-				xil_printf( "FATAL errors in PCAP %lx\r\n",
-						IntrStsReg);
-				PcapDumpRegisters();
-				return XST_FAILURE;
-		}
-
-		if(!Count) {
-			xil_printf( "PCAP transfer timed out \r\n");
-			return XST_FAILURE;
-		}
-		if (Count > (MAX_COUNT-100)) {
-			xil_printf( ".");
-		}
-	}
-
-	xil_printf( "\n\r");
-
-	XDcfg_IntrClear(DcfgInstPtr, IntrStsReg & MaskValue);
-
-	return XST_SUCCESS;
-}
-
-XStatus PcapDataTransfer_prepare()
-{
-	XStatus Status;
-	Status = ClearPcapStatus();
-	if (Status != XST_SUCCESS) {
-		xil_printf("PCAP_CLEAR_STATUS_FAIL \r\n");
-		return XST_FAILURE;
-	}
-
-	Status = FabricInit();
-	if (Status != XST_SUCCESS) {
-		print("FabricInit failed\n\r");
-		return XST_FAILURE;
-	}
-	print("FabricInit Ok\n\r");
-	return XST_SUCCESS;
-}
-
-XStatus PcapTransfer(u32 *SourceDataPtr, u32 Length)
-{
-	XStatus Status;
-	/*
-	 * Transfer using Device Configuration
-	 */
-	SourceDataPtr = (u32*)((u32)SourceDataPtr | PCAP_LAST_TRANSFER);
-	Status = XDcfg_Transfer(DcfgInstPtr, (u8 *)(SourceDataPtr),
-			Length, (u8 *)XDCFG_DMA_INVALID_ADDRESS,
-			Length, XDCFG_NON_SECURE_PCAP_WRITE);
-	if (Status != XST_SUCCESS) {
-		xil_printf( "Status of XDcfg_Transfer = %lu \r \n",Status);
-		return XST_FAILURE;
-	}
-
-	word_counter += Length;
-
-	/*
-	 * Poll for the DMA done
-	 */
-	Status = XDcfgPollDone(XDCFG_IXR_DMA_DONE_MASK, MAX_COUNT);
-	if (Status != XST_SUCCESS) {
-		xil_printf("PCAP_DMA_DONE_FAIL \r\n");
-		return XST_FAILURE;
-	}
-
-	return XST_SUCCESS;
-}
-
-XStatus PcapDataTransfer_finish()
-{
-	XStatus Status;
-	u32 IntrStsReg = 0;
-	/*
-	 * Dump the PCAP registers
-	 */
-	PcapDumpRegisters();
-
-//	/*
-//	 * Poll for the DMA done
-//	 */
-//	Status = XDcfgPollDone(XDCFG_IXR_DMA_DONE_MASK, MAX_COUNT);
-//	if (Status != XST_SUCCESS) {
-//		xil_printf("PCAP_DMA_DONE_FAIL \r\n");
-//		return XST_FAILURE;
-//	}
-//
-//	xil_printf( "DMA Done ! \n\r");
-
-	/*
-	 * Check for errors
-	 */
-	IntrStsReg = XDcfg_IntrGetStatus(DcfgInstPtr);
-	if (IntrStsReg & FSBL_XDCFG_IXR_ERROR_FLAGS_MASK) {
-		xil_printf( "Errors in PCAP \r\n");
-		return XST_FAILURE;
-	}
-
-	/*
-	 * Poll for FPGA Done
-	 */
-	print("XDcfgPollDone(XDCFG_IXR_PCFG_DONE_MASK...\n\r");
-	Status = XDcfgPollDone(XDCFG_IXR_PCFG_DONE_MASK, MAX_COUNT);
-	if (Status != XST_SUCCESS) {
-		xil_printf( "PCAP_FPGA_DONE_FAIL\r\n");
-		return XST_FAILURE;
-	}
-
-	xil_printf( "FPGA Done ! \n\r");
-
-	/*
-	 * For Performance measurement
-	 */
-#ifdef FSBL_PERF
-	XTime tXferEnd = 0;
-	xil_printf( "Time taken is ");
-	FsblMeasurePerfTime(tXferCur,tXferEnd);
-#endif
-
-	xil_printf("Sent %d words to PCAP DMA\n\r", word_counter);
-
-	return XST_SUCCESS;
-
-}
-
 

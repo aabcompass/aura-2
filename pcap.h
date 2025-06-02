@@ -1,82 +1,39 @@
-/******************************************************************************
-* Copyright (c) 2012 - 2020 Xilinx, Inc.  All rights reserved.
-* SPDX-License-Identifier: MIT
-******************************************************************************/
+#ifndef PCAP_LOADER_H
+#define PCAP_LOADER_H
 
-/*****************************************************************************/
-/**
-*
-* @file pcap.h
-*
-* This file contains the interface for intiializing and accessing the PCAP
-*
-*
-* <pre>
-* MODIFICATION HISTORY:
-*
-* Ver	Who	Date		Changes
-* ----- ---- -------- -------------------------------------------------------
-* 1.00a ecm	02/10/10 Initial release
-* 2.00a mb  16/08/12 Added the macros and function prototypes
-* 15.00a gan 07/21/16   953654 -(2016.3)FSBL -In pcap.c/pcap.h/main.c,
-* 						Fabric Initialization sequence is modified to check
-* 						the PL power before sequence starts and checking INIT_B
-* 						reset status twice in case of failure.
-* </pre>
-*
-* @note
-*
-******************************************************************************/
-#ifndef ___PCAP_H___
-#define ___PCAP_H___
-
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-/***************************** Include Files *********************************/
+#include "xparameters.h"
 #include "xdevcfg.h"
+#include "xdevcfg_hw.h" // Убедитесь, что это включено для всех масок
+#include "xil_types.h"
+#include "xil_io.h"
+#include "xil_printf.h"
 
-/************************** Function Prototypes ******************************/
+// Макросы для таймаутов
+#define PCAP_TRANSFER_TIMEOUT_US    1000000 // 1 секунда для DMA
+#define PCAP_CFG_RDY_TIMEOUT_US     5000000 // 5 секунд для готовности конфигурации
 
+// ОБНОВЛЕННОЕ ОПРЕДЕЛЕНИЕ МАСКИ ДЛЯ ОЧИСТКИ СТАТУСОВ
+// Используем биты из XDCFG_INT_STS_OFFSET (Interrupt Status Register)
+// и XDCFG_STATUS_OFFSET (Status Register).
+// Важно: XDcfg_SetStatusRegister очищает биты в XDCFG_STATUS_OFFSET.
+// XDcfg_IntrClear очищает биты в XDCFG_INT_STS_OFFSET.
+// Мы должны различать, что очищать.
+// Для простоты, создадим маску для очищаемых битов статуса, которые НЕ ИЗ РЕГИСТРА ПРЕРЫВАНИЙ.
+// ** Исправлено согласно вашему xdevcfg_hw.h **
+#define XDCFG_STATUS_CLEARABLE_MASK ( \
+    XDCFG_STATUS_DMA_CMD_Q_F_MASK | \
+    XDCFG_STATUS_DMA_CMD_Q_E_MASK | \
+    XDCFG_STATUS_DMA_DONE_CNT_MASK | \
+    XDCFG_STATUS_ILLEGAL_APB_ACCESS_MASK \
+)
 
-/* Multiboot register offset mask */
-#define PCAP_MBOOT_REG_REBOOT_OFFSET_MASK	0x1FFF
-#define PCAP_CTRL_PCFG_AES_FUSE_EFUSE_MASK	0x1000
-/*Miscellaneous Control Register mask*/
-#define XDCFG_MCTRL_PCAP_PCFG_POR_B_MASK    0x00000100
-#define COUNTS_PER_MILLI_SECOND (COUNTS_PER_SECOND/1000)
+// Объявления функций
+int PcapConfig_Prepare(void); // No DcfgPtr argument, as it's global inside .c file
+int PcapConfig_TransferSingleChunk(const u8 *ChunkData, u32 ChunkBytes); // No DcfgPtr argument
+int PcapConfig_Finalize(void); // No DcfgPtr argument
+int IsPlConfigured(XDcfg *DcfgPtr); // DcfgPtr здесь нужен, если это внешняя функция проверки.
+                                    // Если она тоже будет использовать глобальную DcfgInstance, то аргумент не нужен
+// Добавим DcfgPtr в IsPlConfigured, чтобы она была более гибкой
+// int IsPlConfigured(void); // Если вы тоже хотите, чтобы она использовала глобальный экземпляр
 
-#define PCAP_LAST_TRANSFER 1
-#define MAX_COUNT 1000000000
-#define LVL_PL_PS 0x0000000F
-#define LVL_PS_PL 0x0000000A
-
-/* Fix for #672779 */
-#define FSBL_XDCFG_IXR_ERROR_FLAGS_MASK		(XDCFG_IXR_AXI_WERR_MASK | \
-						XDCFG_IXR_AXI_RTO_MASK |  \
-						XDCFG_IXR_AXI_RERR_MASK | \
-						XDCFG_IXR_RX_FIFO_OV_MASK | \
-						XDCFG_IXR_DMA_CMD_ERR_MASK |\
-						XDCFG_IXR_DMA_Q_OV_MASK |   \
-						XDCFG_IXR_P2D_LEN_ERR_MASK |\
-						XDCFG_IXR_PCFG_HMAC_ERR_MASK)
-
-int InitPcap(void);
-void PcapDumpRegisters(void);
-u32 ClearPcapStatus(void);
-u32 FabricInit(void);
-int XDcfgPollDone(u32 MaskValue, u32 MaxCount);
-u32 PcapLoadPartition(u32 *SourceData, u32 *DestinationData, u32 SourceLength,
-		 	u32 DestinationLength, u32 Flags);
-u32 PcapDataTransfer(u32 *SourceData, u32 *DestinationData, u32 SourceLength,
- 			u32 DestinationLength, u32 Flags);
-/************************** Variable Definitions *****************************/
-#ifdef __cplusplus
-}
-#endif
-
-
-#endif /* ___PCAP_H___ */
-
+#endif // PCAP_LOADER_H

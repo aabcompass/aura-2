@@ -33,11 +33,11 @@ void ProcessUartCommands(char c)
 {
 	volatile uint32_t *flash_address = (uint32_t *)0xFC000000;
 	uint32_t data;// = *flash_address;  // Чтение первого слова
-
+	u32 file_size, chunk;
 	int i,j;
 	static u32 param = 0;
 	s16 T;
-	u32 file_size, chunk;
+
 	static int gen_mode = 0;
 	u8* p;
 	if(c == 'G')
@@ -139,21 +139,7 @@ void ProcessUartCommands(char c)
 	}
 	else if(c == 'b')
 	{
-		InitPcap();
-		PcapDataTransfer_prepare();
-		PcapDumpRegisters();
-		while(1);
-		file_size = get_file_size("b000.bin");
-		xil_printf("file_size=%d\n\r", file_size);
-		for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
-			chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
-			read_file_ab("b000.bin", i, chunk, big_array);
-			PcapTransfer(big_array, chunk/4);
-		}
-		PcapDataTransfer_finish();
-		ps7_post_config();
-
-		SlcrUnlock();
+		LoadBitstream();
 	}
 	else if(c == 'i')
 	{
@@ -166,7 +152,7 @@ void ProcessUartCommands(char c)
 			FlashRead_ab(i, (char*)big_array, chunk);
 			for(j=0;j<chunk;j++)
 			{
-				//if(j%4 == 0) print(" ");
+				if(j%4 == 0) print(" ");
 				if(j%32 == 0) print("\n\r");
 				xil_printf("%02x", big_array[j]);
 			}
