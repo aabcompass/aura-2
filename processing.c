@@ -97,3 +97,8 @@ void memcpy2flash_update(u8* data, int offset, int size)
 {
 	memcpy(flash_update+offset, data, size);
 }
+
+u16 calc_unican_crc16_2048b()
+{
+	return unican_crc16(flash_update, 2048);
+}

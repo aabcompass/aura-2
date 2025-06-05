@@ -107,6 +107,7 @@ void ProcessUNICANFrame(u8* RxFrame)
 {
 	u16 rcpt_data[3] = {0, 0, 0};
 	u32 i;
+	u16 crc,crc_rcv;
 	static int chunk_counter = 0;
 	if(long_message_type == NONE)
 	{
@@ -133,17 +134,23 @@ void ProcessUNICANFrame(u8* RxFrame)
 	}
 	else if(long_message_type == FLASH_UPDATE)
 	{
-		memcpy2flash_update(&RxFrame[8], long_message_cnt*8, 8);
 		//for(i=0;i<8;i++)
 		//	xil_printf("%02x ", RxFrame[8+i]);
 		//print("\n\r");
 		//xil_printf("long_message_cnt=%d\n\r", long_message_cnt);
-		if(++long_message_cnt == 256) {
+		if(long_message_cnt == 256) {
+			crc=calc_unican_crc16_2048b();
+			memcpy(&crc_rcv, &RxFrame[8],2);
+			xil_printf("crc=0x%04x, crc_rcv=0x%04x", crc, crc_rcv);
 			long_message_type = NONE;
-			rcpt_data[0] = 0; rcpt_data[1] = 0x802; rcpt_data[2] = chunk_counter;
+			rcpt_data[0] = !(crc==crc_rcv); rcpt_data[1] = 0x802; rcpt_data[2] = chunk_counter;
 			SendFrameUnicanShort(RCPT_DIRECT_FLASH_UPDATE, rcpt_data, 6);
 			chunk_counter++;
 		}
+		else {
+			memcpy2flash_update(&RxFrame[8], long_message_cnt*8, 8);
+		}
+		long_message_cnt++;
 	}
 }
 
