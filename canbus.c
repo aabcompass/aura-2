@@ -128,6 +128,7 @@ int SendFrame(u32 ID_29bit, u8* data, u32 len)
 	/*
 	 * Create correct values for Identifier and Data Length Code Register.
 	 */
+	int i;
 	TxFrame[0] = (u32)XCanPs_CreateIdValue((ID_29bit>>18), 0, 1, ID_29bit&((2<<18)-1), 0);
 	TxFrame[1] = (u32)XCanPs_CreateDlcValue(len);
 	memcpy(&TxFrame[2], data, 8);
@@ -135,8 +136,8 @@ int SendFrame(u32 ID_29bit, u8* data, u32 len)
 	while (XCanPs_IsTxFifoFull(CanInstPtr) == TRUE);
 
 
-//	for(i=0;i<4;i++)
-//		xil_printf("%d. %08x\n\r", i, TxFrame[i]);
+	//for(i=0;i<4;i++)
+	//	xil_printf("%d. %08x\n\r", i, TxFrame[i]);
 
 	return XCanPs_Send(CanInstPtr, TxFrame);
 }
@@ -156,9 +157,8 @@ int RecvFrame()
 	 */
 	Status = XCanPs_Recv(CanInstPtr, RxFrame);
 	if (Status == XST_SUCCESS) {
-
-		for(i=0;i<4;i++)
-			xil_printf("%d. %08x\n\r", i, RxFrame[i]);
+//		for(i=0;i<4;i++)
+//			xil_printf("%d. %08x\n\r", i, RxFrame[i]);
 	}
 #ifdef PROTOCOL_UNICAN
 	ProcessUNICANFrame((u8*)RxFrame);

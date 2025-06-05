@@ -107,6 +107,7 @@ void ProcessUartCommands(char c)
 	{
 		xil_printf("GetSMStatus()=%d\n\r", GetSMStatus());
 		PcapDumpRegisters();
+		//f_getcwd(buff, len)
 	}
 	else if(c == 'S')
 	{

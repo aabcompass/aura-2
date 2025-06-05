@@ -5,6 +5,8 @@
 
 extern DATA_TYPE_SON_L1_V0 sonet_frame;
 
+u8 flash_update[FLASH_UPDATE_ARRAY_SIZE_BYTES];
+
 typedef enum  {IM_IDLE,
 	IM_LIVE_START,
 	IM_LIVE_CONT1,
@@ -89,4 +91,9 @@ void Processing()
 			}
 			break;
 	}
+}
+
+void memcpy2flash_update(u8* data, int offset, int size)
+{
+	memcpy(flash_update+offset, data, size);
 }

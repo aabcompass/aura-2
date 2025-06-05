@@ -3,6 +3,11 @@
 #include "sonet.h"
 #include "string.h"
 
+enum Long_message_type { NONE, FLASH_UPDATE};
+enum Long_message_type long_message_type = NONE;
+int long_message_cnt = 0;
+
+
 /*
 X-Modem CRC16 x^16+x^12+x^5+1
 */
@@ -100,10 +105,45 @@ int SendFrameUnicanLong(u16 id, u8* data, u16 len)
 
 void ProcessUNICANFrame(u8* RxFrame)
 {
-	xil_printf("Received command: %02x\n\r", RxFrame[8]);
-	switch(RxFrame[8])
+	u16 rcpt_data[3] = {0, 0, 0};
+	u32 i;
+	static int chunk_counter = 0;
+	if(long_message_type == NONE)
 	{
-	case CMD_MONITORING_ON:  SmStart(); break;
-	case CMD_MONITORING_OFF:  SmStop(); break;
+		xil_printf("RcvCmd: %02x\n\r", RxFrame[8]);
+		if(RxFrame[8] = 0xFE)
+		{
+			switch(RxFrame[10])
+			{
+				case CANBUS_DATA_DIRECT_FLASH_UPDATE:
+					long_message_type = FLASH_UPDATE;
+					long_message_cnt = 0;
+					break;
+			}
+		}
+		else
+		{
+			switch(RxFrame[8])
+			{
+				case CMD_MONITORING_ON:  SmStart(); break;
+				case CMD_MONITORING_OFF:  SmStop(); break;
+			}
+			//case CMD_CH_DIR: f_chdir((char*)(RxFrame+10)); break;
+		}
+	}
+	else if(long_message_type == FLASH_UPDATE)
+	{
+		memcpy2flash_update(&RxFrame[8], long_message_cnt*8, 8);
+		//for(i=0;i<8;i++)
+		//	xil_printf("%02x ", RxFrame[8+i]);
+		//print("\n\r");
+		//xil_printf("long_message_cnt=%d\n\r", long_message_cnt);
+		if(++long_message_cnt == 256) {
+			long_message_type = NONE;
+			rcpt_data[0] = 0; rcpt_data[1] = 0x802; rcpt_data[2] = chunk_counter;
+			SendFrameUnicanShort(RCPT_DIRECT_FLASH_UPDATE, rcpt_data, 6);
+			chunk_counter++;
+		}
 	}
 }
+

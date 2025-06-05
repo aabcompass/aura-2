@@ -94,27 +94,27 @@ int FlashReadID(void)
 }
 
 
-int FlashReadREMS(void)
-{
-	int Status;
-
-	/* Read ID in Auto mode.*/
-	WriteBuffer[COMMAND_OFFSET]   = 0x90;
-	WriteBuffer[ADDRESS_1_OFFSET] = 0x00;		/* 3 dummy bytes */
-	WriteBuffer[ADDRESS_2_OFFSET] = 0x00;
-	WriteBuffer[ADDRESS_3_OFFSET] = 0x00;
-	WriteBuffer[ADDRESS_4_OFFSET] = 0x00;
-	Status = XQspiPs_PolledTransfer(&QspiInstance, WriteBuffer, ReadBuffer,
-				7);
-	if (Status != XST_SUCCESS) {
-		return XST_FAILURE;
-	}
-
-	xil_printf("REMS=0x%x 0x%x 0x%x\n\r", ReadBuffer[1], ReadBuffer[2],
-		   ReadBuffer[3]);
-
-	return XST_SUCCESS;
-}
+//int FlashReadREMS(void)
+//{
+//	int Status;
+//
+//	/* Read ID in Auto mode.*/
+//	WriteBuffer[COMMAND_OFFSET]   = 0x90;
+//	WriteBuffer[ADDRESS_1_OFFSET] = 0x00;		/* 3 dummy bytes */
+//	WriteBuffer[ADDRESS_2_OFFSET] = 0x00;
+//	WriteBuffer[ADDRESS_3_OFFSET] = 0x00;
+//	WriteBuffer[ADDRESS_4_OFFSET] = 0x00;
+//	Status = XQspiPs_PolledTransfer(&QspiInstance, WriteBuffer, ReadBuffer,
+//				7);
+//	if (Status != XST_SUCCESS) {
+//		return XST_FAILURE;
+//	}
+//
+//	xil_printf("REMS=0x%x 0x%x 0x%x\n\r", ReadBuffer[1], ReadBuffer[2],
+//		   ReadBuffer[3]);
+//
+//	return XST_SUCCESS;
+//}
 
 int FlashRegFromS25FL(u8 cmd)
 {
@@ -222,7 +222,7 @@ int QspiFlashPolled_init()
 
 
 	FlashReadID();
-	FlashReadREMS();
+	//FlashReadREMS();
 	FlashRegFromS25FL(0x90);
 	//ScanAllRegsFromS25FL();
 

@@ -22,6 +22,8 @@
 
 #define N_OF_FRAMES_D1_V0 				100
 
+#define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
+
 
 typedef struct
 {
@@ -84,10 +86,17 @@ Z_DATA_TYPE_SON_L1_V0;
 #define CMD_BREAKDOWN_MODE		0x20
 #define CMD_BREAKDOWN_			0x21
 
+
+#define CMD_CH_DIR				0x80
+//#define CMD_STOP_UPL_BOOT_BIN	0x30
+
+#define RCPT_DIRECT_FLASH_UPDATE 0xE0 /*0x00E0 0x0001(success) 0x0802 <counter>*/
+
 #define CMD_SET_UNIXTIME		0xF6
 #define CMD_GET_UNIXTIME		0xF7
 
-#define CANBUS_DATA_ID	0x00F0
-
+//#define CANBUS_DATA_ID			0x00F0
+#define CANBUS_DATA_DIRECT_FLASH_UPDATE		0x00F0 /*0xFFFE 0x00F0 0x0802 <counter>*/
+#define CANBUS_
 
 #endif
