@@ -138,8 +138,9 @@ void ProcessUNICANFrame(u8* RxFrame)
 		//	xil_printf("%02x ", RxFrame[8+i]);
 		//print("\n\r");
 		//xil_printf("long_message_cnt=%d\n\r", long_message_cnt);
-		if(long_message_cnt == 256) {
+		if(long_message_cnt == FLASH_UPDATE_ARRAY_SIZE_BYTES/8) {
 			crc=calc_unican_crc16_2048b();
+			FlashWrite_fw(FLASH_UPDATE_ARRAY_SIZE_BYTES*chunk_counter, FLASH_UPDATE_ARRAY_SIZE_BYTES);
 			memcpy(&crc_rcv, &RxFrame[8],2);
 			xil_printf("crc=0x%04x, crc_rcv=0x%04x", crc, crc_rcv);
 			long_message_type = NONE;

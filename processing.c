@@ -102,3 +102,8 @@ u16 calc_unican_crc16_2048b()
 {
 	return unican_crc16(flash_update, 2048);
 }
+
+void FlashWrite_fw(u32 address, u32 byteCount)
+{
+	FlashWrite_ab(address, flash_update, byteCount);
+}
