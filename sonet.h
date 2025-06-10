@@ -91,6 +91,7 @@ Z_DATA_TYPE_SON_L1_V0;
 //#define CMD_STOP_UPL_BOOT_BIN	0x30
 
 #define RCPT_DIRECT_FLASH_UPDATE 0xE0 /*0x00E0 0x0001(success) 0x0802 <counter>*/
+#define CMD_FORMAT_QSPI_FLASH_0	0xF0 /*00F0 0x0000 <start> <size> divided by 256*/
 
 #define CMD_SET_UNIXTIME		0xF6
 #define CMD_GET_UNIXTIME		0xF7

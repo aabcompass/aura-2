@@ -112,7 +112,7 @@ void ProcessUNICANFrame(u8* RxFrame)
 	if(long_message_type == NONE)
 	{
 		xil_printf("RcvCmd: %02x\n\r", RxFrame[8]);
-		if(RxFrame[8] = 0xFE)
+		if(RxFrame[8] == 0xFE)
 		{
 			switch(RxFrame[10])
 			{
@@ -128,6 +128,7 @@ void ProcessUNICANFrame(u8* RxFrame)
 			{
 				case CMD_MONITORING_ON:  SmStart(); break;
 				case CMD_MONITORING_OFF:  SmStop(); break;
+				case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame); break;
 			}
 			//case CMD_CH_DIR: f_chdir((char*)(RxFrame+10)); break;
 		}

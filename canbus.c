@@ -18,13 +18,7 @@
 //#define TEST0_MESSAGE_ID			2000
 //#define MESSAGE_ID			((CANBUS_OURS_ADDR<<14) | CANBUS_BCK_ADDR)
 
-/*
- * The Baud Rate Prescaler Register (BRPR) and Bit Timing Register (BTR)
- * are setup such that CAN baud rate equals 40Kbps, assuming that the
- * the CAN clock is 24MHz. The user needs to modify these values based on
- * the desired baud rate and the CAN clock frequency. For more information
- * see the CAN 2.0A, CAN 2.0B, ISO 11898-1 specifications.
- */
+
 
 /*
  * Timing parameters to be set in the Bit Timing Register (BTR).
@@ -32,9 +26,28 @@
  frequency
  * is 24 MHz.
  */
-#define TEST_BTR_SYNCJUMPWIDTH		1 /*was 3*/
+
+//#define CAN_250K
+
+#ifdef CAN_250K
+
+#define TEST_BTR_SYNCJUMPWIDTH		1
 #define TEST_BTR_FIRST_TIMESEGMENT	5
 #define TEST_BTR_SECOND_TIMESEGMENT	4
+
+#define TEST_BRPR_BAUD_PRESCALAR	7/*(29*4+2)*/
+
+#else /*CAN_1M*/
+
+#define TEST_BTR_SYNCJUMPWIDTH		1
+#define TEST_BTR_FIRST_TIMESEGMENT	8
+#define TEST_BTR_SECOND_TIMESEGMENT	1
+
+#define TEST_BRPR_BAUD_PRESCALAR	1
+
+
+#endif
+
 
 /*
  * The Baud rate Prescalar value in the Baud Rate Prescaler Register (BRPR)
@@ -43,8 +56,6 @@
  * This value is for a 40 Kbps baudrate assuming the CAN input clock frequency
  * is 24 MHz.
  */
-#define TEST_BRPR_BAUD_PRESCALAR	7/*(29*4+2)*/
-
 /**************************** Type Definitions *******************************/
 
 /***************** Macros (Inline Functions) Definitions *********************/

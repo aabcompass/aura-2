@@ -107,3 +107,12 @@ void FlashWrite_fw(u32 address, u32 byteCount)
 {
 	FlashWrite_ab(address, flash_update, byteCount);
 }
+
+void FlashErase_ab_cmd(u16* p)
+{
+	//u32 addr;
+	//u32 size;
+	//addr = ((u32)p[6])<<8;
+	//size = ((u32)p[7])<<8;
+	FlashErase_ab(((u32)p[6])<<8, ((u32)p[7])<<8);
+}
