@@ -108,6 +108,13 @@ void FlashWrite_fw(u32 address, u32 byteCount)
 	FlashWrite_ab(address, flash_update, byteCount);
 }
 
+
+void FlashWrite_fw_zeros(u32 address, u32 byteCount)
+{
+	memset(flash_update, 0, 2048);
+	FlashWrite_ab(address, flash_update, byteCount);
+}
+
 void FlashErase_ab_cmd(u16* p)
 {
 	//u32 addr;

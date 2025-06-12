@@ -7,7 +7,7 @@ enum Long_message_type { NONE, FLASH_UPDATE};
 enum Long_message_type long_message_type = NONE;
 int long_message_cnt = 0;
 
-
+u16 chunk_counter, prev_chunk_counter;
 /*
 X-Modem CRC16 x^16+x^12+x^5+1
 */
@@ -108,7 +108,6 @@ void ProcessUNICANFrame(u8* RxFrame)
 	u16 rcpt_data[3] = {0, 0, 0};
 	u32 i;
 	u16 crc,crc_rcv;
-	static int chunk_counter = 0;
 	if(long_message_type == NONE)
 	{
 		xil_printf("RcvCmd: %02x\n\r", RxFrame[8]);
@@ -117,6 +116,7 @@ void ProcessUNICANFrame(u8* RxFrame)
 			switch(RxFrame[10])
 			{
 				case CANBUS_DATA_DIRECT_FLASH_UPDATE:
+					memcpy(&chunk_counter, &RxFrame[14], 2);
 					long_message_type = FLASH_UPDATE;
 					long_message_cnt = 0;
 					break;
@@ -128,7 +128,7 @@ void ProcessUNICANFrame(u8* RxFrame)
 			{
 				case CMD_MONITORING_ON:  SmStart(); break;
 				case CMD_MONITORING_OFF:  SmStop(); break;
-				case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame); break;
+				case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame); break; //0xF000000000001740
 			}
 			//case CMD_CH_DIR: f_chdir((char*)(RxFrame+10)); break;
 		}
@@ -141,13 +141,21 @@ void ProcessUNICANFrame(u8* RxFrame)
 		//xil_printf("long_message_cnt=%d\n\r", long_message_cnt);
 		if(long_message_cnt == FLASH_UPDATE_ARRAY_SIZE_BYTES/8) {
 			crc=calc_unican_crc16_2048b();
+			xil_printf("chunk_counter=%d crc=0x%04x, crc_rcv=0x%04x", chunk_counter, crc, crc_rcv);
+			if((chunk_counter - prev_chunk_counter) > 1)
+			{
+				print("Zeros\n\r");
+				for(i=prev_chunk_counter+1;i<chunk_counter;i++) {
+					FlashWrite_fw_zeros(FLASH_UPDATE_ARRAY_SIZE_BYTES*i, FLASH_UPDATE_ARRAY_SIZE_BYTES);
+					print(".");
+				}
+			}
 			FlashWrite_fw(FLASH_UPDATE_ARRAY_SIZE_BYTES*chunk_counter, FLASH_UPDATE_ARRAY_SIZE_BYTES);
 			memcpy(&crc_rcv, &RxFrame[8],2);
-			xil_printf("crc=0x%04x, crc_rcv=0x%04x", crc, crc_rcv);
 			long_message_type = NONE;
 			rcpt_data[0] = !(crc==crc_rcv); rcpt_data[1] = 0x802; rcpt_data[2] = chunk_counter;
 			SendFrameUnicanShort(RCPT_DIRECT_FLASH_UPDATE, rcpt_data, 6);
-			chunk_counter++;
+			prev_chunk_counter = chunk_counter;
 		}
 		else {
 			memcpy2flash_update(&RxFrame[8], long_message_cnt*8, 8);
