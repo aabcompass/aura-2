@@ -161,27 +161,6 @@ void ProcessUartCommands(char c)
 	}
 	else if(c == 'I')
 	{
-		xil_printf("Try!!!");
-		Try();
-//		volatile uint32_t *flash_address = (uint32_t *)0xFC000000;
-//		uint32_t data = *flash_address;  // Чтение первого слова
-//		if (data == 0xFFFFFFFF) {
-//		    printf("Flash memory is not accessible or empty.\n");
-//		}
-//
-//		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
-//		chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
-//		//read_BOOT_bin(i, chunk, big_array);
-//		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
-//		//FlashRead_ab(i, (char*)big_array, chunk);
-//		p=0xFC000000;
-//		for(j=0;j<chunk;j++)
-//		{
-//			//if(j%4 == 0) print(" ");
-//			if(j%32 == 0) print("\n\r");
-//			xil_printf("%02x", p[j]);
-//		}
-		//}
 	}
 	else if(c == 'c')
 	{
@@ -189,7 +168,7 @@ void ProcessUartCommands(char c)
 	}
 	else if(c == 'e')
 	{
-		FlashErase_ab(0, NUM_SECTORS * SECTOR_SIZE);
+		FlashErase_ab(0, NUM_SECTORS * SECTOR_SIZE, 0);
 	}
 	else if(c == 't')
 	{

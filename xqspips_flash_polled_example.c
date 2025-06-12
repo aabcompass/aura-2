@@ -730,9 +730,12 @@ void FlashErase(XQspiPs *QspiPtr, u32 Address, u32 ByteCount)
 }
 
 
-void FlashErase_ab(u32 Address, u32 ByteCount)
+void FlashErase_ab(u32 Address, u32 ByteCount, int type)
 {
-	FlashErase(&QspiInstance, Address, ByteCount);
+	if(type == 0)
+		FlashErase(&QspiInstance, Address, ByteCount);
+	else if(type == 1)
+		FlashErase_4KB_Parameter_Sector(QspiInstance, Address);
 }
 
 
@@ -926,10 +929,95 @@ int QspiEnterLinearMode()
     *(volatile uint32_t*)QSPI_CR = reg;
 }
 
-void Try()
+
+/*****************************************************************************/
+/**
+*
+* This function erases a single 4KB parameter sector in the S25FL256S
+* serial FLASH connected to the QSPI interface using command 0x21.
+*
+* @param	QspiPtr is a pointer to the QSPI driver component to use.
+* @param	Address contains an address within the 4KB parameter sector
+*		    to be erased. Any address within the target 4KB sector is valid.
+*
+* @return	XST_SUCCESS if successful, else XST_FAILURE.
+*
+* @note		This command (0x21) is specific for 4KB parameter sectors.
+*           The S25FL256S flash device always uses 3-byte addressing for this command,
+*           regardless of the main array addressing mode (3-byte or 4-byte).
+*           Ensure QspiPtr is initialized and chip select is asserted if manual.
+*
+******************************************************************************/
+int FlashErase_4KB_Parameter_Sector(XQspiPs *QspiPtr, u32 Address)
 {
-	volatile uint32_t *flash = (uint32_t*)0xFC000000;
-	uint32_t word0 = flash[0];
+	u8 WriteEnableCmd = { WRITE_ENABLE_CMD };
+	int Status;
+
+	/*
+	 * Send the write enable command to the FLASH so that it can be
+	 * erased. This needs to be sent as a separate transfer before
+	 * the erase command.
+	 */
+	Status = XQspiPs_PolledTransfer(QspiPtr, &WriteEnableCmd, NULL,
+				  sizeof(WriteEnableCmd));
+	if (Status != XST_SUCCESS) {
+		xil_printf("FlashErase_4KB_Parameter_Sector: Write Enable failed (Status: %d)\r\n", Status);
+		return XST_FAILURE;
+	}
+
+	/*
+	 * Setup the Parameter Sector Erase command (0x21) with the specified address.
+	 * The command and address are placed in the global WriteBuffer.
+	 */
+	WriteBuffer[COMMAND_OFFSET]   = SECTOR_4KB_ERASE_CMD; /* Should be 0x21 */
+	WriteBuffer[ADDRESS_1_OFFSET] = (u8)((Address & 0xFF0000) >> 16);
+	WriteBuffer[ADDRESS_2_OFFSET] = (u8)((Address & 0xFF00) >> 8);
+	WriteBuffer[ADDRESS_3_OFFSET] = (u8)(Address & 0xFF);
+
+	/*
+	 * Send the Parameter Sector Erase command and address.
+	 * No receive buffer is specified since there is nothing to receive.
+	 * The transaction size is PARAM_ERASE_CMD_SIZE (4 bytes: 1 command + 3 address bytes).
+	 */
+	Status = XQspiPs_PolledTransfer(QspiPtr, WriteBuffer, NULL,
+			SECTOR_4KB_ERASE_CMD);
+	if (Status != XST_SUCCESS) {
+		xil_printf("FlashErase_4KB_Parameter_Sector: Erase command transfer failed (Status: %d)\r\n", Status);
+		return XST_FAILURE;
+	}
+
+	/*
+	 * Wait for the erase command to the FLASH to be completed.
+	 * This is done by polling the WIP (Write In Progress) bit (bit 0) in the
+	 * Status Register-1 (SR1).
+	 */
+	WriteBuffer[COMMAND_OFFSET] = READ_STATUS_CMD; /* Prepare for polling SR1 (command 0x05) */
+
+	while (1) {
+		/*
+		 * Poll the status register of the FLASH.
+		 * Send 1 byte command (READ_STATUS_CMD), receive 1 byte status.
+		 * Total transaction 2 bytes. Status will be in ReadBuffer[1].
+		 * (ReadBuffer[0] usually contains the echoed command byte).
+		 */
+		Status = XQspiPs_PolledTransfer(QspiPtr, WriteBuffer, ReadBuffer, 2);
+		if (Status != XST_SUCCESS) {
+			xil_printf("FlashErase_4KB_Parameter_Sector: Polling status failed (Status: %d)\r\n", Status);
+			return XST_FAILURE;
+		}
+
+		/*
+		 * Check the WIP bit (bit 0) of Status Register-1.
+		 * If WIP is 0, the erase operation is complete.
+		 */
+		if ((ReadBuffer[1] & 0x01) == 0) {
+			break; /* Erase complete */
+		}
+		// Optional: Add a small delay or timeout mechanism here if needed
+	}
+
+	xil_printf("4KB Parameter Sector Erase at 0x%08X successful.\r\n", Address);
+	return XST_SUCCESS;
 }
 
 

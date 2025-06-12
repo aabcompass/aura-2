@@ -27,7 +27,8 @@
 #define QUAD_READ_CMD		0x6B
 #define BULK_ERASE_CMD		0xC7
 #define	SEC_ERASE_CMD		0xD8
-#define READ_ID			0x9F
+#define READ_ID				0x9F
+#define SECTOR_4KB_ERASE_CMD	0x21
 
 /*
  * The following constants define the offsets within a FlashBuffer data
@@ -51,6 +52,7 @@
 #define RD_ID_SIZE		4 /* Read ID command + 3 bytes ID response */
 #define BULK_ERASE_SIZE		1 /* Bulk Erase command size */
 #define SEC_ERASE_SIZE		4 /* Sector Erase command + Sector address */
+#define PARAM_ERASE_CMD_SIZE		4U /*for 4kB*/
 
 /*
  * The following constants specify the extra bytes which are sent to the
@@ -89,7 +91,7 @@
 /************************** Function Prototypes ******************************/
 
 void FlashErase(XQspiPs *QspiPtr, u32 Address, u32 ByteCount);
-void FlashErase_ab(u32 Address, u32 ByteCount);
+void FlashErase_ab(u32 Address, u32 ByteCount, int type);
 
 void FlashWrite(XQspiPs *QspiPtr, u32 Address, u32 ByteCount, u8 Command);
 void FlashWrite_ab(u32 address, char* data, u32 byteCount);

@@ -128,7 +128,8 @@ void ProcessUNICANFrame(u8* RxFrame)
 			{
 				case CMD_MONITORING_ON:  SmStart(); break;
 				case CMD_MONITORING_OFF:  SmStop(); break;
-				case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame); break; //0xF000000000001740
+				case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame, 0); break; //0xF000000000001740
+				case CMD_FORMAT_QSPI_FLASH_1: FlashErase_ab_cmd(RxFrame, 1); break; //0xF000000000001740
 			}
 			//case CMD_CH_DIR: f_chdir((char*)(RxFrame+10)); break;
 		}
