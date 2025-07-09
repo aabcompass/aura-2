@@ -7,6 +7,8 @@ extern DATA_TYPE_SON_L1_V0 sonet_frame;
 
 u8 flash_update[FLASH_UPDATE_ARRAY_SIZE_BYTES];
 
+u32 flash_address_fw_write_offset = 0;
+
 typedef enum  {IM_IDLE,
 	IM_LIVE_START,
 	IM_LIVE_CONT1,
@@ -103,9 +105,10 @@ u16 calc_unican_crc16_2048b()
 	return unican_crc16(flash_update, 2048);
 }
 
+
 void FlashWrite_fw(u32 address, u32 byteCount)
 {
-	FlashWrite_ab(address, flash_update, byteCount);
+	FlashWrite_ab(flash_address_fw_write_offset + address, flash_update, byteCount);
 }
 
 
@@ -118,4 +121,9 @@ void FlashWrite_fw_zeros(u32 address, u32 byteCount)
 void FlashErase_ab_cmd(u16* p, int type)
 {
 	FlashErase_ab(((u32)p[6])<<8, ((u32)p[7])<<8, type);
+}
+
+void Flash_set_global_offset(u16* p)
+{
+	flash_address_fw_write_offset = ((u32)p[6])<<16;
 }
