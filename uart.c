@@ -38,6 +38,7 @@ void ProcessUartCommands(char c)
 	static u32 param = 0;
 	s16 T;
 
+
 	static int gen_mode = 0;
 	u8* p;
 	if(c == 'G')
@@ -189,5 +190,15 @@ void ProcessUartCommands(char c)
 		WriteToTheDigitalR(0x00001, b);
 		WriteToTheDigitalR(0x10001, b);
 		WriteToTheDigitalR(0x10000, b);
+	}
+	else if(c == 'd')
+	{
+		u16 dac_data[4];
+		dac_data[0] = (1<<12)-1;
+		dac_data[1] = (1<<12)-1;
+		dac_data[2] = (1<<12)-1;
+		dac_data[3] = (1<<12)-1;
+		WriteToMCP4728(dac_data);
+		xil_printf("dac_data written\n\r");
 	}
 }

@@ -732,6 +732,7 @@ void FlashErase(XQspiPs *QspiPtr, u32 Address, u32 ByteCount)
 
 void FlashErase_ab(u32 Address, u32 ByteCount, int type)
 {
+	xil_printf("Erasing from address 0x%08x bytes 0x%08x\n\r", Address, ByteCount);
 	if(type == 0)
 		FlashErase(&QspiInstance, Address, ByteCount);
 	else if(type == 1)

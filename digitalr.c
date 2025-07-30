@@ -5,6 +5,22 @@
 
 #define IIC_B_OFFSET 0x00010000
 
+#define MCP4728_ADDR	0x60
+
+unsigned WriteToMCP4728(u16* vals_12bit)
+{
+	u32 ret,i;
+	u8 data[8];
+	for(i=0;i<4;i++)
+	{
+		data[2*i+0] = ((vals_12bit[i]>>8)&0x0F);
+		data[2*i+1] = (vals_12bit[i]&0xFF);
+	}
+	ret = XIic_Send(XPAR_AXI_IIC_B_BASEADDR, MCP4728_ADDR, data, 8, XIIC_STOP);
+	xil_printf("ret=%d", ret);
+	return ret;
+}
+
 unsigned WriteToTheDigitalR(u32 ic_num, u8 r_val)
 {
 //DA13 XPAR_AXI_IIC_A_BASEADDR 0x2D  num=0x00001

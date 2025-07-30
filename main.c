@@ -3,6 +3,8 @@
 #include "xstatus.h"
 #include "xuartps_hw.h"
 
+
+
 #include "sonet.h"
 
 //#include "xiicps.h"
@@ -12,15 +14,45 @@
 
 //#define IIC_B_OFFSET 0x00010000
 
+/******************************************************************************/
+/**
+*
+* This function Polls for the DMA done or FPGA done.
+*
+* @param	none
+*
+* @return
+*		- XST_SUCCESS if polling for DMA/FPGA done is successful
+*		- XST_FAILURE if polling for DMA/FPGA done fails
+*
+* @note		none
+*
+****************************************************************************/
+
+u32 no_bitstream = 0;
+
+
 void main(void)
 {
-	int i;
+
+	int i, isFPGADone;
 	//char c[]="Hello World";
 	char c_uart[] = {0, 0};
 
 
 	int Status;
 	u8 r_val=255;
+
+	xil_printf("\rMain program v1\n\r");
+
+	InitPcap();
+
+	isFPGADone = IsFPGADone();
+	if(!isFPGADone) {
+		no_bitstream = 1;
+		print("FPGA IS NOT PROGRAMMED!!! \n\r");
+	}
+
 
 	//main_flash_rw_test();
 	//while(1);
@@ -30,17 +62,24 @@ void main(void)
 	Status = QspiFlashPolled_init();
 	if (Status != XST_SUCCESS) {
 		xil_printf("QSPI FLASH Polled Example Test Failed\r\n");
-		return XST_FAILURE;
 	}
 
-#ifndef NO_BITSTREAM
-	AuraDataProviderInit();
-	XLlFifoInit();
-#endif
+	if(!no_bitstream) {
+		AuraDataProviderInit();
+		XLlFifoInit();
+	}
 
 	CanPsConfig();
 	MountFS_ab();
 	FillFrame();
+
+	u16 dac_data[4];
+	dac_data[0] = (1<<10)-1;
+	dac_data[1] = (1<<11)-1;
+	dac_data[2] = (1<<12)-1;
+	//dac_data[3] = (1<<12)-1;
+	//WriteToMCP4728(dac_data);
+	//xil_printf("dac_data written\n\r");
 
 	print("\n\rAURA-C started\n\r");
 	xil_printf("sizeof(Z_DATA_TYPE_SON_L1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_L1_V0));
