@@ -4,11 +4,22 @@
 #include "axi_aura_data_provider.h"
 #include "../../fsbl_no_ddr/src/flash_map.h"
 
-extern DATA_TYPE_SON_D1_V0 sonet_frame;
+#include "xintegrator.h"
+#include "xintegrator_hw.h"
+
+
+extern DATA_TYPE_SON_D1_V0 sonet_frame_raw;
+extern DATA_TYPE_SON_D3_V0 sonet_frame_int;
 
 u8 flash_update[FLASH_UPDATE_ARRAY_SIZE_BYTES];
 
 u32 flash_address_fw_write_offset = 0;
+
+u32 integration = N_DEFAULT_INTEGRATION;
+
+u32 current_channel = CHANNEL_RAW; //0 - raw, 1 - int
+
+XIntegrator integrator;
 
 typedef enum  {IM_IDLE,
 	IM_LIVE_START,
@@ -22,6 +33,11 @@ typedef enum  {IM_IDLE,
 instrument_mode_type instrument_mode = IM_IDLE;
 u32 stop_flag = 0;
 u32 sm_counter = 0;
+
+void SetChannel(u32 param) //CHANNEL_RAW or CHANNEL_INT
+{
+	current_channel = param;
+}
 
 void SmStart()
 {
@@ -55,7 +71,10 @@ void Processing()
 			break;
 		case IM_LIVE_START:
 			print("Gathering...\n\r");
-			AuraDataProviderSetNFrames(N_OF_FRAMES_D1_V0);
+			if(current_channel == CHANNEL_RAW)
+				AuraDataProviderSetNFrames(N_OF_FRAMES_D1_V0);
+			else if(current_channel == CHANNEL_INT)
+				AuraDataProviderSetNFrames(N_OF_FRAMES_D3_V0*integration);
 			instrument_mode = IM_LIVE_CONT1;
 			break;
 		case IM_LIVE_CONT1:
@@ -71,11 +90,17 @@ void Processing()
 			break;
 		case IM_LIVE_CONT3:
 			print("Readout from FIFO...\n\r");
-			Receive((u32*)&sonet_frame.frames[0].pixels_fs[0]);
+			if(current_channel == CHANNEL_RAW)
+				Receive((u32*)&sonet_frame_raw.frames[0].pixels_fs[0], CHANNEL_RAW);
+			else if(current_channel == CHANNEL_INT)
+				Receive((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT);
 			instrument_mode = IM_LIVE_CONT4;
 			break;
 		case IM_LIVE_CONT4:
-			SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame, sizeof(DATA_TYPE_SON_D1_V0));
+			if(current_channel == CHANNEL_RAW)
+				SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
+			else if(current_channel == CHANNEL_INT)
+				SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame_int, sizeof(DATA_TYPE_SON_D3_V0));
 			print("Frame UNICAN array sent\n\r");
 			instrument_mode = IM_LIVE_CONT5;
 			break;
@@ -94,6 +119,12 @@ void Processing()
 			}
 			break;
 	}
+}
+
+void SetIntegration(u32* p)
+{
+	integration = p[3];
+	XIntegrator_Set_N_ADDS(&integrator, integration);
 }
 
 void memcpy2flash_update(u8* data, int offset, int size)
@@ -129,3 +160,15 @@ void Flash_set_global_offset(u16* p)
 	flash_address_fw_write_offset = ((u32)p[7])<<8;
 	xil_printf("flash_address_fw_write_offset=0x%08x\n\r", flash_address_fw_write_offset);
 }
+
+void InitIntegrator();
+void InitIntegrator()
+{
+	int status;
+	status = XIntegrator_Initialize(&integrator, XPAR_INTEGRATOR_0_DEVICE_ID);
+	XIntegrator_Set_N_ADDS(&integrator, N_DEFAULT_INTEGRATION);
+	XIntegrator_Set_K_TLAST(&integrator, 1);
+	XIntegrator_EnableAutoRestart(&integrator);
+	XIntegrator_Start(&integrator);
+}
+

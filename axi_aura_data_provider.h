@@ -11,10 +11,14 @@
 #define REGW_GTU_LEN_IN_CLK		3
 #define REGW_FRAMES_CNT			4
 #define REGW_SET_CAP_SW_PHASE	5
+#define REGW_AXIS_OUTPUTS_EN	6
 #define REGR_GET_STATUS			12
 
 #define DATA_PROVIDER_BIT_START		0
 #define DATA_PROVIDER_BIT_STOP		1
+
+#define DATA_PROVIDER_PORT_RAW		0
+#define DATA_PROVIDER_PORT_INTEGR	1
 
 #define AuraDataProviderStart() {\
 		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_COMMANDS<<2), (u32)(1<<DATA_PROVIDER_BIT_START)); \
@@ -44,5 +48,9 @@
 
 #define AuraDataProviderIsReady() \
 		(!Xil_In32(XPAR_AURA_PROVIDER_0_BASEADDR + (u32)(REGR_GET_STATUS<<2)))
+
+#define AuraDataProviderEnOutputPorts(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_AXIS_OUTPUTS_EN<<2), (u32)(Data))
+
 
 #endif

@@ -21,11 +21,16 @@
 #define N_OF_PIX_LIMB					6
 
 #define N_OF_FRAMES_D1_V0 				100
+#define N_OF_FRAMES_D3_V0 				10
 
 #define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
 
 #define N_OF_TEMP_SENSORS				4
 
+#define CHANNEL_RAW		0
+#define CHANNEL_INT		1
+
+#define N_DEFAULT_INTEGRATION	1000000
 
 typedef struct
 {
@@ -84,7 +89,7 @@ typedef struct
 	u8 hv2;
 	u8 hv3;
 	Temp_sensors temp_sensors;
-	Sonet_sensors_AURA_1_int frames[N_OF_FRAMES_D1_V0];
+	Sonet_sensors_AURA_1_int frames[N_OF_FRAMES_D3_V0];
 } DATA_TYPE_SON_D3_V0;
 
 typedef struct
@@ -112,6 +117,9 @@ Z_DATA_TYPE_SON_D3_V0;
 
 #define CMD_BREAKDOWN_MODE		0x20
 #define CMD_BREAKDOWN_			0x21
+
+#define CMD_SET_INTEGRATION		0x30 /*0x0030 0x0000 <integration 32bit */
+#define CMD_SET_CHANNEL			0x34 /*0x0034 0x0000  <channel  32bit>  */
 
 
 #define CMD_CH_DIR				0x80

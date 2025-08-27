@@ -43,7 +43,7 @@ void main(void)
 	int Status;
 	u8 r_val=255;
 
-	xil_printf("\rMain program v1\n\r");
+	xil_printf("\rMain program v2\n\r");
 
 	InitPcap();
 
@@ -66,7 +66,8 @@ void main(void)
 
 	if(!no_bitstream) {
 		AuraDataProviderInit();
-		XLlFifoInit();
+		XLlFifosInit();
+		InitIntegrator();
 	}
 
 	CanPsConfig();

@@ -5,9 +5,10 @@
 #include "xqspips_flash_polled_example.h"
 #include "fsbl.h"
 
-#define BIG_ARRAY_SIZE	(8192/16)
-DATA_TYPE_SON_D1_V0 sonet_frame;
-u8 big_array[BIG_ARRAY_SIZE];
+//#define BIG_ARRAY_SIZE	(8192/16)
+DATA_TYPE_SON_D1_V0 sonet_frame_raw;
+DATA_TYPE_SON_D3_V0 sonet_frame_int;
+//u8 big_array[BIG_ARRAY_SIZE];
 
 /* Number of flash pages to be written.*/
 #define PAGE_SIZE		256
@@ -21,12 +22,12 @@ void FillFrame()
 	//sonet_frame.sh.data_id = CANBUS_DATA_ID;
 	//sonet_frame.sh.array_size = sizeof(DATA_TYPE_SON_L1_V0);
 	//sonet_frame.sh.magic_word = 0xAA55;
-	sonet_frame.hv1 = 1;
-	sonet_frame.hv2 = 2;
-	sonet_frame.hv3 = 3;
-	sonet_frame.trig_type = 7;
-	sonet_frame.ts.unix_time = 1741071797;
-	sonet_frame.ts.n_gtu = 123456;
+	sonet_frame_raw.hv1 = 1;
+	sonet_frame_raw.hv2 = 2;
+	sonet_frame_raw.hv3 = 3;
+	sonet_frame_raw.trig_type = 7;
+	sonet_frame_raw.ts.unix_time = 1741071797;
+	sonet_frame_raw.ts.n_gtu = 123456;
 }
 
 void ProcessUartCommands(char c)
@@ -58,11 +59,11 @@ void ProcessUartCommands(char c)
 	else if(c == 'R')
 	{
 		print("Redout from FIFO...\n\r");
-		Receive((u32*)&sonet_frame.frames[0].pixels_fs[0]);
+		Receive((u32*)&sonet_frame_raw.frames[0].pixels_fs[0]);
 	}
 	else if(c == 'p')
 	{
-		print_fs(&sonet_frame.frames[0].pixels_fs[0]);
+		print_fs(&sonet_frame_raw.frames[0].pixels_fs[0]);
 	}
 	else if(c == '*')
 	{
@@ -75,7 +76,7 @@ void ProcessUartCommands(char c)
 	}
 	else if(c == 'o')
 	{
-		xil_printf("GetOccupancy() = %d", GetOccupancy());
+		xil_printf("GetOccupancy() = %d", GetOccupancy(CHANNEL_INT));
 	}
 	else if(c == 'f')
 	{
@@ -101,7 +102,7 @@ void ProcessUartCommands(char c)
 		//	big_array[i]=i;
 		//}
 		//SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame.payload.frames[0].pixels_fs[0], sizeof(DATA_TYPE_SON_L1_V0));
-		SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame, sizeof(DATA_TYPE_SON_D1_V0));
+		SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
 		print("Frame UNICAN array sent\n\r");
 	}
 	else if(c == 's')
@@ -128,38 +129,38 @@ void ProcessUartCommands(char c)
 		AuraDataProviderSetGenMode(gen_mode%3);
 		xil_printf("mode=%d\n\r", gen_mode%3);
 	}
-	else if(c == 'q')
-	{
-		file_size = get_file_size("BOOT.bin");
-		xil_printf("file_size=%d\n\r", file_size);
-		for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
-			chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
-			read_file_ab("BOOT.bin", i, chunk, big_array);
-			FlashWrite_ab(i, big_array, chunk);
-		}
-		//qspi_test();
-	}
+//	else if(c == 'q')
+//	{
+//		file_size = get_file_size("BOOT.bin");
+//		xil_printf("file_size=%d\n\r", file_size);
+//		for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
+//			chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
+//			read_file_ab("BOOT.bin", i, chunk, big_array);
+//			FlashWrite_ab(i, big_array, chunk);
+//		}
+//		//qspi_test();
+//	}
 	else if(c == 'b')
 	{
 		LoadBitstream();
 	}
-	else if(c == 'i')
-	{
-		file_size = get_file_size("BOOT.bin");
-		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
-		chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
-		//read_BOOT_bin(i, chunk, big_array);
-		i=0;
-		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
-			FlashRead_ab(i, (char*)big_array, chunk);
-			for(j=0;j<chunk;j++)
-			{
-				if(j%4 == 0) print(" ");
-				if(j%32 == 0) print("\n\r");
-				xil_printf("%02x", big_array[j]);
-			}
-		//}
-	}
+//	else if(c == 'i')
+//	{
+//		file_size = get_file_size("BOOT.bin");
+//		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
+//		chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
+//		//read_BOOT_bin(i, chunk, big_array);
+//		i=0;
+//		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
+//			FlashRead_ab(i, (char*)big_array, chunk);
+//			for(j=0;j<chunk;j++)
+//			{
+//				if(j%4 == 0) print(" ");
+//				if(j%32 == 0) print("\n\r");
+//				xil_printf("%02x", big_array[j]);
+//			}
+//		//}
+//	}
 	else if(c == 'I')
 	{
 	}
