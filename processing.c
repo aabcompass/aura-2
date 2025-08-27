@@ -34,9 +34,11 @@ instrument_mode_type instrument_mode = IM_IDLE;
 u32 stop_flag = 0;
 u32 sm_counter = 0;
 
-void SetChannel(u32 param) //CHANNEL_RAW or CHANNEL_INT
+void SetChannel(u32* p) //CHANNEL_RAW or CHANNEL_INT
 {
-	current_channel = param;
+	current_channel = p[3];
+	AuraDataProviderEnOutputPorts(1<<current_channel);
+	xil_printf("Channel set to %d\n\r", current_channel);
 }
 
 void SmStart()
@@ -125,6 +127,7 @@ void SetIntegration(u32* p)
 {
 	integration = p[3];
 	XIntegrator_Set_N_ADDS(&integrator, integration);
+	xil_printf("Integration set to %d\n\r", integration);
 }
 
 void memcpy2flash_update(u8* data, int offset, int size)

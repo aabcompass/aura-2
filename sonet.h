@@ -21,7 +21,7 @@
 #define N_OF_PIX_LIMB					6
 
 #define N_OF_FRAMES_D1_V0 				100
-#define N_OF_FRAMES_D3_V0 				10
+#define N_OF_FRAMES_D3_V0 				100
 
 #define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
 
@@ -30,7 +30,7 @@
 #define CHANNEL_RAW		0
 #define CHANNEL_INT		1
 
-#define N_DEFAULT_INTEGRATION	1000000
+#define N_DEFAULT_INTEGRATION	10000
 
 typedef struct
 {
@@ -128,7 +128,7 @@ Z_DATA_TYPE_SON_D3_V0;
 #define RCPT_DIRECT_FLASH_UPDATE 0xE0 /*0x00E0 0x0001(success) 0x0802 <counter>*/
 #define CMD_FORMAT_QSPI_FLASH_0	0xF0 /*Erase 64 kB: 00F0 0x0000 <start> <size> divided by 256*/
 #define CMD_FORMAT_QSPI_FLASH_1	0xF1 /*Erase 4 kB: 00F1 0x0000 <start> <size> divided by 256*/
-#define CMD_QSPI_GLOBAL_OFFSET	0xF2 /*set global offset 00F1 0x0000 <offset> 0x0000 divided by 65536*/
+#define CMD_QSPI_GLOBAL_OFFSET	0xF2 /*set global offset 00F2 0x0000 <offset> 0x0000 divided by 65536*/
 
 #define CMD_SET_UNIXTIME		0xF6
 #define CMD_GET_UNIXTIME		0xF7

@@ -126,10 +126,10 @@ void ProcessUNICANFrame(u8* RxFrame)
 		{
 			switch(RxFrame[8])
 			{
-				case CMD_MONITORING_ON:  SmStart(); break;
-				case CMD_MONITORING_OFF:  SmStop(); break;
+				case CMD_MONITORING_ON:  SmStart(); break; //0x0100000000000000
+				case CMD_MONITORING_OFF:  SmStop(); break; //0x0200000000000000
 				case CMD_SET_INTEGRATION: SetIntegration((u32*)RxFrame); break;
-				case CMD_SET_CHANNEL: SetChannel((u32*)RxFrame); break;
+				case CMD_SET_CHANNEL: SetChannel((u32*)RxFrame); break; //0x3400000001000000
 				case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame, 0); break; //0xF000000000500010
 				case CMD_FORMAT_QSPI_FLASH_1: FlashErase_ab_cmd(RxFrame, 1); break; //0xF100000000001740
 				case CMD_QSPI_GLOBAL_OFFSET: Flash_set_global_offset(RxFrame); break; //0xF200000000005000

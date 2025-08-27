@@ -78,37 +78,37 @@ void ProcessUartCommands(char c)
 	{
 		xil_printf("GetOccupancy() = %d", GetOccupancy(CHANNEL_INT));
 	}
-	else if(c == 'f')
-	{
-		u8 d[] = {1, 2, 3, 4, 5, 6, 7, 8};
-		SendFrame(0x1234567, d, 8);
-		print("Frame sent\n\r");
-	}
-	else if(c == 'F')
-	{
-		u8 d[] = {1, 2, 3, 4, 5, 6, 7, 8};
-		SendFrameUnican(UNICAN_HEAD_IS_CMD, d, 8);
-		print("Frame UNICAN sent\n\r");
-	}
-	else if(c == 'h')
-	{
-		u8 d[] = {1, 2, 3, 4, 5, 6};
-		SendFrameUnicanShort(CMD_ID_TEST, d, 6);
-		print("Frame UNICAN short sent\n\r");
-	}
-	else if(c == 'H')
-	{
-		//for(i=0;i<sizeof(big_array);i++) {
-		//	big_array[i]=i;
-		//}
-		//SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame.payload.frames[0].pixels_fs[0], sizeof(DATA_TYPE_SON_L1_V0));
-		SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
-		print("Frame UNICAN array sent\n\r");
-	}
+//	else if(c == 'f')
+//	{
+//		u8 d[] = {1, 2, 3, 4, 5, 6, 7, 8};
+//		SendFrame(0x1234567, d, 8);
+//		print("Frame sent\n\r");
+//	}
+//	else if(c == 'F')
+//	{
+//		u8 d[] = {1, 2, 3, 4, 5, 6, 7, 8};
+//		SendFrameUnican(UNICAN_HEAD_IS_CMD, d, 8);
+//		print("Frame UNICAN sent\n\r");
+//	}
+//	else if(c == 'h')
+//	{
+//		u8 d[] = {1, 2, 3, 4, 5, 6};
+//		SendFrameUnicanShort(CMD_ID_TEST, d, 6);
+//		print("Frame UNICAN short sent\n\r");
+//	}
+//	else if(c == 'H')
+//	{
+//		//for(i=0;i<sizeof(big_array);i++) {
+//		//	big_array[i]=i;
+//		//}
+//		//SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame.payload.frames[0].pixels_fs[0], sizeof(DATA_TYPE_SON_L1_V0));
+//		SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
+//		print("Frame UNICAN array sent\n\r");
+//	}
 	else if(c == 's')
 	{
 		xil_printf("GetSMStatus()=%d\n\r", GetSMStatus());
-		PcapDumpRegisters();
+		//PcapDumpRegisters();
 		//f_getcwd(buff, len)
 	}
 	else if(c == 'S')
@@ -140,10 +140,10 @@ void ProcessUartCommands(char c)
 //		}
 //		//qspi_test();
 //	}
-	else if(c == 'b')
-	{
-		LoadBitstream();
-	}
+//	else if(c == 'b')
+//	{
+//		LoadBitstream();
+//	}
 //	else if(c == 'i')
 //	{
 //		file_size = get_file_size("BOOT.bin");
