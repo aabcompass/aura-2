@@ -82,7 +82,7 @@ void main(void)
 	//xil_printf("dac_data written\n\r");
 
 	print("\n\rAURA-C started\n\r");
-	xil_printf("sizeof(Z_DATA_TYPE_SON_L1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_L1_V0));
+	xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V0));
 	while(1)
 	{
 		if(XUartPs_IsReceiveData(XPAR_PS7_UART_0_BASEADDR/*STDOUT_BASEADDRESS*/))

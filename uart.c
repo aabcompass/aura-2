@@ -6,7 +6,7 @@
 #include "fsbl.h"
 
 #define BIG_ARRAY_SIZE	(8192/16)
-DATA_TYPE_SON_L1_V0 sonet_frame;
+DATA_TYPE_SON_D1_V0 sonet_frame;
 u8 big_array[BIG_ARRAY_SIZE];
 
 /* Number of flash pages to be written.*/
@@ -101,7 +101,7 @@ void ProcessUartCommands(char c)
 		//	big_array[i]=i;
 		//}
 		//SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame.payload.frames[0].pixels_fs[0], sizeof(DATA_TYPE_SON_L1_V0));
-		SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame, sizeof(DATA_TYPE_SON_L1_V0));
+		SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame, sizeof(DATA_TYPE_SON_D1_V0));
 		print("Frame UNICAN array sent\n\r");
 	}
 	else if(c == 's')

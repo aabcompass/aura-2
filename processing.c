@@ -4,7 +4,7 @@
 #include "axi_aura_data_provider.h"
 #include "../../fsbl_no_ddr/src/flash_map.h"
 
-extern DATA_TYPE_SON_L1_V0 sonet_frame;
+extern DATA_TYPE_SON_D1_V0 sonet_frame;
 
 u8 flash_update[FLASH_UPDATE_ARRAY_SIZE_BYTES];
 
@@ -75,7 +75,7 @@ void Processing()
 			instrument_mode = IM_LIVE_CONT4;
 			break;
 		case IM_LIVE_CONT4:
-			SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame, sizeof(DATA_TYPE_SON_L1_V0));
+			SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame, sizeof(DATA_TYPE_SON_D1_V0));
 			print("Frame UNICAN array sent\n\r");
 			instrument_mode = IM_LIVE_CONT5;
 			break;

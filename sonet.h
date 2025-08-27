@@ -24,13 +24,15 @@
 
 #define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
 
+#define N_OF_TEMP_SENSORS				4
+
 
 typedef struct
 {
 	u16 w_0xFFFE; //common for all arrays
 	u16 data_id; //identifies specific array
 	u16 array_size; // number of bytes in sci data
-	u16 magic_word; //for data searching
+	u16 magic_word_0xAA55; //for data searching
 } SonetHeader;
 
 typedef struct
@@ -38,7 +40,6 @@ typedef struct
 	u16 pixels_fs[N_OF_PIX_FS];
 	u16 pixels_limb[N_OF_PIX_LIMB];
 	u16 pixels_spectrum[N_OF_PIX_SPECTRUM];
-
 } Sonet_sensors_AURA_1;
 
 typedef struct
@@ -57,6 +58,11 @@ typedef struct
 
 typedef struct
 {
+	u16 temp_sensor[N_OF_TEMP_SENSORS];
+} Temp_sensors;
+
+typedef struct
+{
 	// Unix timestamp
 	TimeStamp_dual ts;
 	// Flags
@@ -64,15 +70,36 @@ typedef struct
 	u8 hv1;
 	u8 hv2;
 	u8 hv3;
+	Temp_sensors temp_sensors;
 	Sonet_sensors_AURA_1 frames[N_OF_FRAMES_D1_V0];
-} DATA_TYPE_SON_L1_V0;
+} DATA_TYPE_SON_D1_V0;
+
+typedef struct
+{
+	// Unix timestamp
+	TimeStamp_dual ts;
+	// Flags
+	u8 trig_type;
+	u8 hv1;
+	u8 hv2;
+	u8 hv3;
+	Temp_sensors temp_sensors;
+	Sonet_sensors_AURA_1_int frames[N_OF_FRAMES_D1_V0];
+} DATA_TYPE_SON_D3_V0;
 
 typedef struct
 {
 	SonetHeader sh;
-	DATA_TYPE_SON_L1_V0 payload;
+	DATA_TYPE_SON_D1_V0 payload;
 }
-Z_DATA_TYPE_SON_L1_V0;
+Z_DATA_TYPE_SON_D1_V0;
+
+typedef struct
+{
+	SonetHeader sh;
+	DATA_TYPE_SON_D3_V0 payload;
+}
+Z_DATA_TYPE_SON_D3_V0;
 
 
 #define CMD_MONITORING_ON		0x01
@@ -101,5 +128,14 @@ Z_DATA_TYPE_SON_L1_V0;
 //#define CANBUS_DATA_ID			0x00F0
 #define CANBUS_DATA_DIRECT_FLASH_UPDATE		0x00F0 /*0xFFFE 0x00F0 0x0802 <counter>*/
 #define CANBUS_
+
+#define DATA_BASE_VALUE				0x8000
+#define DATA_D_OFFSET			0 /* 4bit: 1..15: 1-D1, 3-D3, ...*/
+#define DATA_FS_SIZE_OFFSET		4 /* 2bit: 1..2: 1-8x8, 2 - 6x6*/
+#define DATA_TYPE_OFFSET		12 /*3bit: 1..7: 1-SCI, 2-TELEMETRY */
+//0x9011 - D1
+//0x9013 - D3
+//0xA003 - thermometers
+
 
 #endif
