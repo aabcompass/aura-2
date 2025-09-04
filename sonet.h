@@ -20,8 +20,10 @@
 #define N_OF_PIX_SPECTRUM				4
 #define N_OF_PIX_LIMB					6
 
+#define N_OF_PIX_TOTAL					(N_OF_PIX_FS + N_OF_PIX_SPECTRUM + N_OF_PIX_LIMB)
+
 #define N_OF_FRAMES_D1_V0 				100
-#define N_OF_FRAMES_D3_V0 				100
+#define N_OF_FRAMES_D3_V0 				10
 
 #define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
 
@@ -30,7 +32,7 @@
 #define CHANNEL_RAW		0
 #define CHANNEL_INT		1
 
-#define N_DEFAULT_INTEGRATION	10000
+#define N_DEFAULT_INTEGRATION	100000
 
 typedef struct
 {

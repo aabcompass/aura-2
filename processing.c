@@ -67,6 +67,7 @@ u32 RunOnce()
 
 void Processing()
 {
+	int i,j;
 	switch(instrument_mode)
 	{
 		case IM_IDLE:
@@ -99,6 +100,18 @@ void Processing()
 			instrument_mode = IM_LIVE_CONT4;
 			break;
 		case IM_LIVE_CONT4:
+   			print("Filling the packet with art. data\n\r");
+//			for(i=0;i<N_OF_FRAMES_D3_V0;i++) {
+//				for(j=0;j<N_OF_PIX_FS;j++) {
+//					sonet_frame_int.frames[i].pixels_fs[j] = j;
+//				}
+//				for(j=0;j<N_OF_PIX_SPECTRUM;j++) {
+//					sonet_frame_int.frames[i].pixels_spectrum[j] = j;
+//				}
+//				for(j=0;j<N_OF_PIX_LIMB;j++) {
+//					sonet_frame_int.frames[i].pixels_limb[j] = j;
+//				}
+//			}
 			if(current_channel == CHANNEL_RAW)
 				SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
 			else if(current_channel == CHANNEL_INT)
