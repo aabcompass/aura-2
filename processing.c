@@ -156,6 +156,7 @@ u16 calc_unican_crc16_2048b()
 
 void FlashWrite_fw(u32 address, u32 byteCount)
 {
+	xil_printf("FlashWrite_fw: flash_address_fw_write_offset=0x%08x\n\r", flash_address_fw_write_offset);
 	FlashWrite_ab(flash_address_fw_write_offset + address, flash_update, byteCount);
 }
 
@@ -171,9 +172,9 @@ void FlashErase_ab_cmd(u16* p, int type)
 	FlashErase_ab(((u32)p[6])<<8 /*Address*/, ((u32)p[7])<<8 /*ByteCount*/, type);
 }
 
-void Flash_set_global_offset(u16* p)
+void Flash_set_global_offset(u32* p)
 {
-	flash_address_fw_write_offset = ((u32)p[7])<<8;
+	flash_address_fw_write_offset = ((u32)p[3]);
 	xil_printf("flash_address_fw_write_offset=0x%08x\n\r", flash_address_fw_write_offset);
 }
 

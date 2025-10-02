@@ -122,6 +122,8 @@ Z_DATA_TYPE_SON_D3_V0;
 
 #define CMD_SET_INTEGRATION		0x30 /*0x0030 0x0000 <integration 32bit */
 #define CMD_SET_CHANNEL			0x34 /*0x0034 0x0000  <channel  32bit>  */
+#define CMD_SET_SYNC_THR		0x35 /*0x0035 0x0000  <channel  32bit>  */
+#define CMD_SET_PHASE			0x36 /*0x0036 0x0000  <channel  32bit>  */
 
 
 #define CMD_CH_DIR				0x80

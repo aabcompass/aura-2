@@ -4,5 +4,6 @@
 #include "xbasic_types.h"
 
 void ProcessUNICANFrame(u8* RxFrame);
+int SendFrameUnicanLong(u16 id, u8* data, u16 len);
 
 #endif

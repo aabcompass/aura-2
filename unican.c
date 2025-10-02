@@ -76,23 +76,34 @@ int SendFrameUnicanShort(u16 id, u8* data, u16 len)
 	return SendFrameUnican(UNICAN_HEAD_IS_CMD, data_unican, len+2);
 }
 
-// data length MUST BE (8*i+4). Extra data will be trancated
-int SendFrameUnicanLong(u16 id, u8* data, u16 len)
+void SendFrameUnicanHeader(u16 id, u8* data, u16 len)
 {
+	u32 i;
 	u8 header_unican[] = {0xFE, 0xFF, 0, 0, 0, 0, 0x55, 0xAA};
 	u8 data_unican[8];
-	u16 crc;
-	u32 i;
 	u16 len_p_2;
-
 	len_p_2 =  len + 2;
 	//sending header
 	memcpy(&header_unican[2], &id, 2);
 	memcpy(&header_unican[4], &len_p_2, 2);
 	SendFrameUnican(UNICAN_HEAD_IS_DATA, header_unican, 8);
+	for (i=0; i<24/8;i++)
+	{
+		SendFrameUnican(UNICAN_HEAD_IS_DATA, data+i*8, 8);
+	}
+}
+
+// data length MUST BE (8*i+4). Extra data will be trancated
+int SendFrameUnicanLong(u16 id, u8* data, u16 len)
+{
+	u16 crc;
+	u32 i;
+	u8 data_unican[8];
+
+	SendFrameUnicanHeader(id, data, len);
 
 	//sending data except last packet
-	for (i=0; i<len/8;i++)
+	for (i=3; i<len/8;i++)
 	{
 		SendFrameUnican(UNICAN_HEAD_IS_DATA, data+i*8, 8);
 	}
@@ -128,8 +139,11 @@ void ProcessUNICANFrame(u8* RxFrame)
 			{
 				case CMD_MONITORING_ON:  SmStart(); break; //0x0100000000000000
 				case CMD_MONITORING_OFF:  SmStop(); break; //0x0200000000000000
+				case CMD_ACQUIRE: RunOnce();  break; //0x0200000000000000
 				case CMD_SET_INTEGRATION: SetIntegration((u32*)RxFrame); break;
 				case CMD_SET_CHANNEL: SetChannel((u32*)RxFrame); break; //0x3400000001000000
+				case CMD_SET_SYNC_THR: AuraDataProviderSetSyncThrP((u32*)RxFrame); break;
+				case CMD_SET_PHASE: AuraDataProviderSetCAPSWPhaseP((u32*)RxFrame); break;
 				case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame, 0); break; //0xF000000000500010
 				case CMD_FORMAT_QSPI_FLASH_1: FlashErase_ab_cmd(RxFrame, 1); break; //0xF100000000001740
 				case CMD_QSPI_GLOBAL_OFFSET: Flash_set_global_offset(RxFrame); break; //0xF200000000005000

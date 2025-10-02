@@ -43,7 +43,7 @@ void main(void)
 	int Status;
 	u8 r_val=255;
 
-	xil_printf("\rMain program v2\n\r");
+	xil_printf("\rMain program v4\n\r");
 
 	InitPcap();
 
@@ -84,6 +84,7 @@ void main(void)
 
 	print("\n\rAURA-C started\n\r");
 	xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V0));
+	//while(1);
 	while(1)
 	{
 		if(XUartPs_IsReceiveData(XPAR_PS7_UART_0_BASEADDR/*STDOUT_BASEADDRESS*/))

@@ -5,10 +5,12 @@
 #include "xqspips_flash_polled_example.h"
 #include "fsbl.h"
 
-//#define BIG_ARRAY_SIZE	(8192/16)
+#define BIG_ARRAY_SIZE	(8192/16)
 DATA_TYPE_SON_D1_V0 sonet_frame_raw;
 DATA_TYPE_SON_D3_V0 sonet_frame_int;
-//u8 big_array[BIG_ARRAY_SIZE];
+u8 big_array[BIG_ARRAY_SIZE];
+
+u16 current_phase = 8;
 
 /* Number of flash pages to be written.*/
 #define PAGE_SIZE		256
@@ -58,12 +60,18 @@ void ProcessUartCommands(char c)
 	}
 	else if(c == 'R')
 	{
-		print("Redout from FIFO...\n\r");
+		print("Readout from FIFO...\n\r");
 		Receive((u32*)&sonet_frame_raw.frames[0].pixels_fs[0]);
+	}
+	else if(c == 'P')
+	{
+		//print_fs(&sonet_frame_raw.frames[0].pixels_fs[0]);
+		AuraDataProviderEnPerlier(1);
 	}
 	else if(c == 'p')
 	{
-		print_fs(&sonet_frame_raw.frames[0].pixels_fs[0]);
+		//print_fs(&sonet_frame_raw.frames[0].pixels_fs[0]);
+		AuraDataProviderEnPerlier(0);
 	}
 	else if(c == '*')
 	{
@@ -144,23 +152,25 @@ void ProcessUartCommands(char c)
 //	{
 //		LoadBitstream();
 //	}
-//	else if(c == 'i')
-//	{
-//		file_size = get_file_size("BOOT.bin");
-//		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
-//		chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
-//		//read_BOOT_bin(i, chunk, big_array);
-//		i=0;
-//		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
-//			FlashRead_ab(i, (char*)big_array, chunk);
-//			for(j=0;j<chunk;j++)
-//			{
-//				if(j%4 == 0) print(" ");
-//				if(j%32 == 0) print("\n\r");
-//				xil_printf("%02x", big_array[j]);
-//			}
-//		//}
-//	}
+	else if(c == 'i')
+	{
+		//file_size = get_file_size("BOOT.bin");
+		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
+		//chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
+		//read_BOOT_bin(i, chunk, big_array);
+		i=0;
+		chunk = BIG_ARRAY_SIZE;
+		//file_size=4;
+		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
+			FlashRead_ab(i, (char*)big_array, chunk);
+			for(j=0;j<chunk;j++)
+			{
+				if(j%4 == 0) print(" ");
+				if(j%32 == 0) print("\n\r");
+				xil_printf("%02x", big_array[j]);
+			}
+		//}
+	}
 	else if(c == 'I')
 	{
 	}
@@ -201,5 +211,19 @@ void ProcessUartCommands(char c)
 		dac_data[3] = (1<<12)-1;
 		WriteToMCP4728(dac_data);
 		xil_printf("dac_data written\n\r");
+	}
+	else if(c == '+')
+	{
+		current_phase++;
+		AuraDataProviderSetCAPSWPhase(current_phase);
+		//AuraDataProviderSetSyncThr(current_phase | ((current_phase+30)<<16));
+		xil_printf("current_phase=0x%02x\n\r");
+	}
+	else if(c == '-')
+	{
+		current_phase--;
+		AuraDataProviderSetCAPSWPhase(current_phase);
+		//AuraDataProviderSetSyncThr(current_phase | ((current_phase+30)<<16));
+		xil_printf("current_phase=0x%02x\n\r");
 	}
 }

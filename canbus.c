@@ -27,7 +27,7 @@
  * is 24 MHz.
  */
 
-//#define CAN_250K
+#define CAN_250K
 
 #ifdef CAN_250K
 

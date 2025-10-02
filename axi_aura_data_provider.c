@@ -6,10 +6,13 @@
 
 void AuraDataProviderInit()
 {
-	AuraDataProviderSetGTULenInCLK(100);
+	print("AuraDataProviderInit\n\r");
+	AuraDataProviderSetGTULenInCLK(99);
+	AuraDataProviderSetSyncInCLK(49); //not needed
 	AuraDataProviderSetNFrames(1);
-	AuraDataProviderSetCAPSWPhase(80);
+	AuraDataProviderSetCAPSWPhase(7);
 	AuraDataProviderSetGenMode(0);
+	AuraDataProviderSetSyncThr(0x003F0021);
 	//AuraDataProviderSetContMode(1);
 }
 
@@ -38,3 +41,16 @@ void print_fs(u16* data)
 	}
 }
 
+void AuraDataProviderSetSyncThrP(u32* p)
+{
+	u32 thr = p[3];
+	AuraDataProviderSetSyncThr(thr);
+	xil_printf("thr(0x%08x) set to 0x%04x and 0x%04x\n\r", thr, thr>>16, (thr & 0x0000FFFF));
+}
+
+void AuraDataProviderSetCAPSWPhaseP(u32* p)
+{
+	u32 phase = p[3];
+	AuraDataProviderSetCAPSWPhase(phase);
+	xil_printf("phase=%d\n\r", phase);
+}
