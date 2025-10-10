@@ -167,14 +167,14 @@ void read_file_ab(char* filename, u32 offset, u32 size, char* dest_addr)
 }
 
 
-void MountFS_ab()
+void MountFS_ab(char* device_str)
 {
 	FRESULT res;
 	//UINT bytes_read;
 	//char buffer[100];
 	print("MountFS_ab():\n\r");
 	// Монтирование диска (если еще не сделано)
-	res = f_mount(&fatfs, "0:/", 1); // "0:/" — номер логического диска
+	res = f_mount(&fatfs, device_str/*"0:/"*/, 1); // "0:/" — номер логического диска
 	if (res != FR_OK) {
 		xil_printf("Mount failed\n\r");
 		return;

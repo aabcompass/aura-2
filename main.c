@@ -71,7 +71,7 @@ void main(void)
 	}
 
 	CanPsConfig();
-	MountFS_ab();
+	MountFS_ab("1:/");
 	FillFrame();
 	gpio_1pps_init();
 

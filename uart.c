@@ -4,11 +4,14 @@
 #include "canbus.h"
 #include "xqspips_flash_polled_example.h"
 #include "fsbl.h"
+#include "ff.h"
 
 #define BIG_ARRAY_SIZE	(8192/16)
 DATA_TYPE_SON_D1_V0 sonet_frame_raw;
 DATA_TYPE_SON_D3_V0 sonet_frame_int;
 u8 big_array[BIG_ARRAY_SIZE];
+
+BYTE work[FF_MAX_SS];
 
 u16 current_phase = 8;
 
@@ -86,24 +89,90 @@ void ProcessUartCommands(char c)
 	{
 		xil_printf("GetOccupancy() = %d", GetOccupancy(CHANNEL_INT));
 	}
-//	else if(c == 'f')
-//	{
-//		u8 d[] = {1, 2, 3, 4, 5, 6, 7, 8};
-//		SendFrame(0x1234567, d, 8);
-//		print("Frame sent\n\r");
-//	}
-//	else if(c == 'F')
-//	{
-//		u8 d[] = {1, 2, 3, 4, 5, 6, 7, 8};
-//		SendFrameUnican(UNICAN_HEAD_IS_CMD, d, 8);
-//		print("Frame UNICAN sent\n\r");
-//	}
-//	else if(c == 'h')
-//	{
-//		u8 d[] = {1, 2, 3, 4, 5, 6};
-//		SendFrameUnicanShort(CMD_ID_TEST, d, 6);
-//		print("Frame UNICAN short sent\n\r");
-//	}
+	else if(c == 'm')
+	{
+		FATFS fs;
+		FRESULT fr;
+		FIL fil;
+		UINT bw;
+		fr = f_mount(&fs, "1:/", 1);
+		if (fr != FR_OK) {
+			xil_printf("Error: failed with error code %d\n", fr);
+			// ... handle error ...
+		} else {
+			xil_printf("Successfully mounted the drive 1:/\n");
+		}
+	}
+	else if(c == 'M')
+	{
+		FATFS fs;
+		FRESULT fr;
+		FIL fil;
+		UINT bw;
+
+
+		fr = f_mkfs("1:/", FS_FAT32, work, sizeof(work));
+		if (fr != FR_OK) {
+			xil_printf("Error: failed with error code %d\n", fr);
+			// ... handle error ...
+		} else {
+			xil_printf("Successfully formatted the drive\n");
+		}
+	}
+	else if(c == 'f')
+	{
+		FRESULT fr;
+		FIL fil;
+		UINT bw;
+		/* Create a file as new */
+		fr = f_open(&fil, "1:/hello.txt", FA_CREATE_ALWAYS | FA_WRITE);
+		if (fr != FR_OK) {
+			xil_printf("Error: failed with error code %d\n", fr);
+			// ... handle error ...
+		} else {
+			xil_printf("Successfully opened 0:\n");
+		}
+
+	    /* Write a message */
+	    f_write(&fil, "Hello, World!\r\n", 15, &bw);
+		if (fr != FR_OK) {
+			xil_printf("Error: failed with error code %d\n", fr);
+			// ... handle error ...
+		} else {
+			xil_printf("Successfully written 0:\n");
+		}
+
+	    /* Close the file */
+	    f_close(&fil);
+
+	    /* Unregister work area */
+	    f_unmount("1:");
+
+	}
+	else if(c == 'F')
+	{
+		FRESULT fr;
+		FIL fil;
+		char read_buffer[51];
+		UINT bytesRead;
+		fr = f_open(&fil, "1:/hello.txt", FA_READ);
+		if (fr != FR_OK) {
+			xil_printf("ERROR: Failed to open file for reading. Code: %d\n\r", fr);
+			// Код 4 (FR_NO_FILE) означает, что файл не найден.
+		}
+		fr = f_read(&fil, read_buffer, sizeof(read_buffer) - 1, &bytesRead);
+
+		if (fr != FR_OK) {
+			xil_printf("\nERROR: A read error occurred. Code: %d\n\r", fr);
+			f_close(&fil); // Пытаемся закрыть файл даже при ошибке
+		}
+		read_buffer[bytesRead] = '\0';
+		xil_printf("%s", read_buffer);
+		fr = f_close(&fil);
+		if (fr != FR_OK) {
+			xil_printf("ERROR: Failed to close file after reading. Code: %d\n\r", fr);
+		}
+	}
 //	else if(c == 'H')
 //	{
 //		//for(i=0;i<sizeof(big_array);i++) {
