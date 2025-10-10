@@ -116,6 +116,7 @@ void ProcessUartCommands(char c)
 	else if(c == 's')
 	{
 		xil_printf("GetSMStatus()=%d\n\r", GetSMStatus());
+		xil_printf("GetGpio1PPS()=%d\n\r", GetGpio1PPS());
 		//PcapDumpRegisters();
 		//f_getcwd(buff, len)
 	}
@@ -206,8 +207,8 @@ void ProcessUartCommands(char c)
 	{
 		u16 dac_data[4];
 		dac_data[0] = (1<<12)-1;
-		dac_data[1] = (1<<12)-1;
-		dac_data[2] = (1<<12)-1;
+		dac_data[1] = (1<<11)-1;
+		dac_data[2] = (1<<10)-1;
 		dac_data[3] = (1<<12)-1;
 		WriteToMCP4728(dac_data);
 		xil_printf("dac_data written\n\r");

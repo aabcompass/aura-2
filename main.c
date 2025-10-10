@@ -73,6 +73,7 @@ void main(void)
 	CanPsConfig();
 	MountFS_ab();
 	FillFrame();
+	gpio_1pps_init();
 
 	u16 dac_data[4];
 	dac_data[0] = (1<<10)-1;
@@ -81,6 +82,8 @@ void main(void)
 	//dac_data[3] = (1<<12)-1;
 	//WriteToMCP4728(dac_data);
 	//xil_printf("dac_data written\n\r");
+	print("Testing axi_time_register...\n\r");
+	AXI_TIME_REG_SelfTest();
 
 	print("\n\rAURA-C started\n\r");
 	xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V0));

@@ -4,7 +4,7 @@
 #include "unican.h"
 
 
-#define CAN_DEVICE_ID	XPAR_XCANPS_1_DEVICE_ID
+#define CAN_DEVICE_ID	XPAR_XCANPS_0_DEVICE_ID
 /*
  * Maximum CAN frame length in words.
  */
@@ -79,6 +79,12 @@ XCanPs *CanInstPtr = &Can;
 
 int CanPsConfig()
 {
+	CanPsConfigByID(XPAR_XCANPS_1_DEVICE_ID);
+}
+
+
+int CanPsConfigByID(u32 id)
+{
 	int Status,i;
 
 	XCanPs_Config *ConfigPtr;
@@ -86,7 +92,7 @@ int CanPsConfig()
 	/*
 	 * Initialize the Can device.
 	 */
-	ConfigPtr = XCanPs_LookupConfig(CAN_DEVICE_ID);
+	ConfigPtr = XCanPs_LookupConfig(/*CAN_DEVICE_ID*/id);
 	if (CanInstPtr == NULL) {
 		return XST_FAILURE;
 	}
@@ -132,7 +138,6 @@ int CanPsConfig()
 
 	return Status;
 }
-
 
 int SendFrame(u32 ID_29bit, u8* data, u32 len)
 {
