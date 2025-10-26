@@ -3,6 +3,8 @@
 
 #include "xbasic_types.h"
 
+#define VER_INFO "a10103"
+
 #define PROTOCOL_UNICAN
 //#define PROTOCOL_HICAN
 //#define USED_CAN_PROTOCOL PROTOCOL_HICAN
@@ -32,7 +34,8 @@
 #define CHANNEL_RAW		0
 #define CHANNEL_INT		1
 
-#define N_DEFAULT_INTEGRATION	100000
+#define N_DEFAULT_INTEGRATION			100000
+#define N_DEFAULT_INTEGRATION_2FRAMES	1
 
 typedef struct
 {
@@ -109,21 +112,26 @@ typedef struct
 Z_DATA_TYPE_SON_D3_V0;
 
 
-#define CMD_MONITORING_ON		0x01
-#define CMD_MONITORING_OFF		0x02
-#define CMD_ACQUIRE				0x03
-#define CMD_SAVE_TO_CATALOG		0x04
+#define CMD_GET_VER				0x01
+#define CMD_RUN_ONCE			0x07
+#define CMD_MONITORING_ON		0x08
+#define CMD_MONITORING_OFF		0x09
+#define CMD_ACQUIRE				0x0A
+#define CMD_SAVE_TO_CATALOG		0x0B
 
 #define CMD_GET_PPS_CNT			0x10
 #define CMD_SET_PPS_INTERNAL	0x11
 
 #define CMD_BREAKDOWN_MODE		0x20
-#define CMD_BREAKDOWN_			0x21
+#define CMD_BREAKDOWN_VOLT		0x21
 
 #define CMD_SET_INTEGRATION		0x30 /*0x0030 0x0000 <integration 32bit */
+#define CMD_SET_INTEGRATION2	0x31 /*0x0031 0x0000 <integration 32bit */
 #define CMD_SET_CHANNEL			0x34 /*0x0034 0x0000  <channel  32bit>  */
 #define CMD_SET_SYNC_THR		0x35 /*0x0035 0x0000  <channel  32bit>  */
 #define CMD_SET_PHASE			0x36 /*0x0036 0x0000  <channel  32bit>  */
+
+#define CMD_PELTIER_CTRL		0x40 /*0x4000  0x0000  0x0000  0x0001 */
 
 
 #define CMD_CH_DIR				0x80

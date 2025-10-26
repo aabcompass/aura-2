@@ -43,7 +43,7 @@ void main(void)
 	int Status;
 	u8 r_val=255;
 
-	xil_printf("\rMain program v4\n\r");
+	xil_printf("\rMain program ver: %s\n\r", VER_INFO);
 
 	InitPcap();
 
@@ -68,6 +68,7 @@ void main(void)
 		AuraDataProviderInit();
 		XLlFifosInit();
 		InitIntegrator();
+		InitIntegrator_2frames();
 	}
 
 	CanPsConfig();

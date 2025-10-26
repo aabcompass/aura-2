@@ -15,10 +15,20 @@ BYTE work[FF_MAX_SS];
 
 u16 current_phase = 8;
 
+char c_last = 0;
+
 /* Number of flash pages to be written.*/
 #define PAGE_SIZE		256
 #define PAGE_COUNT		16
 #define MAX_DATA		(PAGE_COUNT * PAGE_SIZE)
+
+int IsLast_c() // return 1 if 'c' was pressed
+{
+	int ans;
+	ans = (c_last=='c');
+	c_last = 0;
+	return ans;
+}
 
 void FillFrame()
 {
@@ -87,7 +97,7 @@ void ProcessUartCommands(char c)
 	}
 	else if(c == 'o')
 	{
-		xil_printf("GetOccupancy() = %d", GetOccupancy(CHANNEL_INT));
+		xil_printf("GetOccupancy() = %d/%d\n\r", GetOccupancy(CHANNEL_RAW), GetOccupancy(CHANNEL_INT));
 	}
 	else if(c == 'm')
 	{
@@ -186,6 +196,8 @@ void ProcessUartCommands(char c)
 	{
 		xil_printf("GetSMStatus()=%d\n\r", GetSMStatus());
 		xil_printf("GetGpio1PPS()=%d\n\r", GetGpio1PPS());
+		xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V0));
+		xil_printf("sizeof(Z_DATA_TYPE_SON_D3_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D3_V0));
 		//PcapDumpRegisters();
 		//f_getcwd(buff, len)
 	}
@@ -246,12 +258,13 @@ void ProcessUartCommands(char c)
 	}
 	else if(c == 'c')
 	{
-		QspiEnterLinearMode();
+		//QspiEnterLinearMode();
+		c_last = c;
 	}
-	else if(c == 'e')
-	{
-		FlashErase_ab(0, NUM_SECTORS * SECTOR_SIZE, 0);
-	}
+//	else if(c == 'e')
+//	{
+//		FlashErase_ab(0, NUM_SECTORS * SECTOR_SIZE, 0);
+//	}
 	else if(c == 't')
 	{
 		for(i=0;i<127;i++)

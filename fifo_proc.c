@@ -87,7 +87,7 @@ int Receive(u32* DestinationAddr, int channel_num) //channel_num: 0 - raw, 1 - i
 	while(XLlFifo_iRxOccupancy(InstancePtr)) {
 		/* Read Receive Length */
 		ReceiveLength = (XLlFifo_iRxGetLen(InstancePtr))/WORD_SIZE;
-		//xil_printf("ReceiveLength=%d\n\r", ReceiveLength);
+		xil_printf("ReceiveLength=%d\n\r", ReceiveLength);
 		print(".");
 
 		for (i=0; i < ReceiveLength; i++) {

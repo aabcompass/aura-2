@@ -137,13 +137,18 @@ void ProcessUNICANFrame(u8* RxFrame)
 		{
 			switch(RxFrame[8])
 			{
-				case CMD_MONITORING_ON:  SmStart(); break; //0x0100000000000000
-				case CMD_MONITORING_OFF:  SmStop(); break; //0x0200000000000000
+				case CMD_GET_VER: SendVersion2CAN(); break;
+				case CMD_RUN_ONCE: RunOnce(); break;
+				case CMD_MONITORING_ON:  SmStart(); break; //0x0800000000000000
+				case CMD_MONITORING_OFF:  SmStop(); break; //0x0900000000000000
 				case CMD_ACQUIRE: RunOnce();  break; //0x0200000000000000
+				case CMD_BREAKDOWN_VOLT: WriteToMCP4728_ab((u16*)RxFrame); break; //0x2100AA0ABB0BCC0C
 				case CMD_SET_INTEGRATION: SetIntegration((u32*)RxFrame); break;
+				case CMD_SET_INTEGRATION2: SetIntegration_2frames((u32*)RxFrame); break;
 				case CMD_SET_CHANNEL: SetChannel((u32*)RxFrame); break; //0x3400000001000000
 				case CMD_SET_SYNC_THR: AuraDataProviderSetSyncThrP((u32*)RxFrame); break;
 				case CMD_SET_PHASE: AuraDataProviderSetCAPSWPhaseP((u32*)RxFrame); break;
+				case CMD_PELTIER_CTRL: EnPerlier((u32*)RxFrame); break;
 				case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame, 0); break; //0xF000000000500010
 				case CMD_FORMAT_QSPI_FLASH_1: FlashErase_ab_cmd(RxFrame, 1); break; //0xF100000000001740
 				case CMD_QSPI_GLOBAL_OFFSET: Flash_set_global_offset(RxFrame); break; //0xF200000000005000
