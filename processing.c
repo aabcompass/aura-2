@@ -11,8 +11,8 @@
 #include "xintegrator_2frames_hw.h"
 
 
-extern DATA_TYPE_SON_D1_V0 sonet_frame_raw;
-extern DATA_TYPE_SON_D3_V0 sonet_frame_int;
+DATA_TYPE_SON_D1_V0 sonet_frame_raw;
+DATA_TYPE_SON_D3_V0 sonet_frame_int;
 
 u8 flash_update[FLASH_UPDATE_ARRAY_SIZE_BYTES];
 
@@ -241,4 +241,17 @@ void InitIntegrator_2frames()
 	XIntegrator_2frames_Start(&integrator_2frames);
 }
 
-
+void FillFrame()
+{
+	int i,j;
+	//sonet_frame.sh.w_0xFFFE = 0xFFFE;
+	//sonet_frame.sh.data_id = CANBUS_DATA_ID;
+	//sonet_frame.sh.array_size = sizeof(DATA_TYPE_SON_L1_V0);
+	//sonet_frame.sh.magic_word = 0xAA55;
+	sonet_frame_raw.hv1 = 1;
+	sonet_frame_raw.hv2 = 2;
+	sonet_frame_raw.hv3 = 3;
+	sonet_frame_raw.trig_type = 7;
+	sonet_frame_raw.ts.unix_time = 1741071797;
+	sonet_frame_raw.ts.n_gtu = 123456;
+}

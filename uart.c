@@ -1,14 +1,18 @@
+#include "sonet.h"
+
+#ifdef USE_UART_COMMANDS
+
 #include "axi_aura_data_provider.h"
 #include "xbasic_types.h"
-#include "sonet.h"
+
 #include "canbus.h"
 #include "xqspips_flash_polled_example.h"
 #include "fsbl.h"
 #include "ff.h"
 
 #define BIG_ARRAY_SIZE	(8192/16)
-DATA_TYPE_SON_D1_V0 sonet_frame_raw;
-DATA_TYPE_SON_D3_V0 sonet_frame_int;
+extern DATA_TYPE_SON_D1_V0 sonet_frame_raw;
+extern DATA_TYPE_SON_D3_V0 sonet_frame_int;
 u8 big_array[BIG_ARRAY_SIZE];
 
 BYTE work[FF_MAX_SS];
@@ -30,20 +34,7 @@ int IsLast_c() // return 1 if 'c' was pressed
 	return ans;
 }
 
-void FillFrame()
-{
-	int i,j;
-	//sonet_frame.sh.w_0xFFFE = 0xFFFE;
-	//sonet_frame.sh.data_id = CANBUS_DATA_ID;
-	//sonet_frame.sh.array_size = sizeof(DATA_TYPE_SON_L1_V0);
-	//sonet_frame.sh.magic_word = 0xAA55;
-	sonet_frame_raw.hv1 = 1;
-	sonet_frame_raw.hv2 = 2;
-	sonet_frame_raw.hv3 = 3;
-	sonet_frame_raw.trig_type = 7;
-	sonet_frame_raw.ts.unix_time = 1741071797;
-	sonet_frame_raw.ts.n_gtu = 123456;
-}
+
 
 void ProcessUartCommands(char c)
 {
@@ -230,10 +221,14 @@ void ProcessUartCommands(char c)
 //		}
 //		//qspi_test();
 //	}
-//	else if(c == 'b')
-//	{
-//		LoadBitstream();
-//	}
+	else if(c == 'B')
+	{
+		BootDisplayStructNR();
+	}
+	else if(c == 'b')
+	{
+		BootDisplayStruct();
+	}
 	else if(c == 'i')
 	{
 		//file_size = get_file_size("BOOT.bin");
@@ -310,3 +305,5 @@ void ProcessUartCommands(char c)
 		xil_printf("current_phase=0x%02x\n\r");
 	}
 }
+
+#endif /*USE_UART_COMMANDS*/

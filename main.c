@@ -91,6 +91,7 @@ void main(void)
 	//while(1);
 	while(1)
 	{
+#ifdef USE_UART_COMMANDS
 		if(XUartPs_IsReceiveData(XPAR_PS7_UART_0_BASEADDR/*STDOUT_BASEADDRESS*/))
 		{
 			c_uart[0] = XUartPs_RecvByte(XPAR_PS7_UART_0_BASEADDR/*STDOUT_BASEADDRESS*/);
@@ -98,6 +99,7 @@ void main(void)
 			ProcessUartCommands(c_uart[0]);
 			//my_print("*");
 		}
+#endif
 		Processing();
 		if(!IsCanEmpty())
 			RecvFrame();
