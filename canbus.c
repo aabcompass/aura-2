@@ -129,10 +129,37 @@ int CanPsConfigByID(u32 id)
 
 				TEST_BTR_FIRST_TIMESEGMENT);
 
-	/*
-	 * Enter Loop Back Mode.
-	 * XCANPS_MODE_LOOPBACK
-	 */
+	/******************************************************************/
+	/*                  ДОБАВЛЕННЫЙ КОД ДЛЯ ФИЛЬТРОВ                    */
+	/******************************************************************/
+
+	/* 1. Отключаем все 4 фильтра перед настройкой */
+	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF1_MASK);
+	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF2_MASK);
+	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF3_MASK);
+	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF4_MASK);
+
+	/* 2. Задаем ID и маску для первого фильтра (индекс 0) */
+	// Для 29-битных ID, значения просто передаются в функцию.
+	// Драйвер сам разместит их в нужных битах регистров AFIR1/AFMR1.
+	u32 Id   = CANBUS_SONET_ADDR;
+	u32 Mask = CANBUS_SONET_ADDR_MASK;
+
+	Status = XCanPs_AcceptFilterSet(CanInstPtr, XCANPS_AFR_UAF1_MASK, Mask, Id);
+	if (Status != XST_SUCCESS) {
+		return XST_FAILURE;
+	}
+
+	/* 3. Включаем первый фильтр */
+	XCanPs_AcceptFilterEnable(CanInstPtr, XCANPS_AFR_UAF1_MASK);
+
+	xil_printf("XCanPs_AcceptFilterGetEnabled returned 0x%08x\n\r", XCanPs_AcceptFilterGetEnabled(CanInstPtr));
+
+	/******************************************************************/
+	/*                     КОНЕЦ КОДА ДЛЯ ФИЛЬТРОВ                      */
+	/******************************************************************/
+
+
 	XCanPs_EnterMode(CanInstPtr, XCANPS_MODE_NORMAL);
 	while(XCanPs_GetMode(CanInstPtr) != XCANPS_MODE_NORMAL);
 
@@ -173,8 +200,8 @@ int RecvFrame()
 	 */
 	Status = XCanPs_Recv(CanInstPtr, RxFrame);
 	if (Status == XST_SUCCESS) {
-//		for(i=0;i<4;i++)
-//			xil_printf("%d. %08x\n\r", i, RxFrame[i]);
+		for(i=0;i<4;i++)
+			xil_printf("%d. %08x\n\r", i, RxFrame[i]);
 	}
 #ifdef PROTOCOL_UNICAN
 	ProcessUNICANFrame((u8*)RxFrame);
