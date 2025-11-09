@@ -71,6 +71,8 @@ void main(void)
 		InitIntegrator_2frames();
 	}
 
+	BootMarkElfStarted(!no_bitstream);
+
 	CanPsConfig();
 	MountFS_ab("1:/");
 	FillFrame();

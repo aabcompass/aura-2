@@ -16,6 +16,7 @@
 #define REGW_SYNC_THR			8
 #define REGW_PELTIER_CTRL		9
 #define REGR_GET_STATUS			12
+#define REGR_GET_BITSTREAM_VER	31
 
 #define DATA_PROVIDER_BIT_START		0
 #define DATA_PROVIDER_BIT_STOP		1
@@ -64,7 +65,8 @@
 #define AuraDataProviderEnPerlier(Data) \
 		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_PELTIER_CTRL<<2), (u32)(Data))
 
-
+#define AuraDataProviderGetBitStreamVer() \
+		Xil_In32(XPAR_AURA_PROVIDER_0_BASEADDR + (u32)(REGR_GET_BITSTREAM_VER<<2))
 
 
 

@@ -47,6 +47,12 @@ void SendVersion2CAN()
 	SendFrameUnicanShort(CMD_GET_VER, ver_info, sizeof(ver_info)-1);
 }
 
+void SendBitStreamVersion2CAN()
+{
+	u32 bitver = AuraDataProviderGetBitStreamVer();
+	SendFrameUnicanShort(CMD_GET_BITSTREAM_VER, &bitver, 4);
+}
+
 void SetChannel(u32* p) //CHANNEL_RAW or CHANNEL_INT
 {
 	current_channel = p[3];
