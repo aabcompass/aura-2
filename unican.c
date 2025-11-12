@@ -142,7 +142,7 @@ void ProcessUNICANFrame(u8* RxFrame)
 				case CMD_RUN_ONCE: RunOnce(); break;
 				case CMD_MONITORING_ON:  SmStart(); break; //0x0800000000000000
 				case CMD_MONITORING_OFF:  SmStop(); break; //0x0900000000000000
-				case CMD_ACQUIRE: RunOnce();  break; //0x0200000000000000
+				//case CMD_ACQUIRE: RunOnce();  break; //0x0200000000000000
 				case CMD_BREAKDOWN_VOLT: WriteToMCP4728_ab((u16*)RxFrame); break; //0x2100AA0ABB0BCC0C
 				case CMD_SET_INTEGRATION: SetIntegration((u32*)RxFrame); break;
 				case CMD_SET_INTEGRATION2: SetIntegration_2frames((u32*)RxFrame); break;

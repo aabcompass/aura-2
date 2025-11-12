@@ -137,9 +137,9 @@ void Processing()
    	//				}
    	//			}
    				if(current_channel == CHANNEL_RAW)
-   					SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
+   					SendFrameUnicanLong(CMD_ID_D1, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
    				else if(current_channel == CHANNEL_INT)
-   					SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame_int, sizeof(DATA_TYPE_SON_D3_V0));
+   					SendFrameUnicanLong(CMD_ID_D3, &sonet_frame_int, sizeof(DATA_TYPE_SON_D3_V0));
    				print("Frame UNICAN array sent\n\r");
    				instrument_mode = IM_LIVE_CONT5;
    			//}

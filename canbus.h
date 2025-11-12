@@ -9,7 +9,9 @@
 #define UNICAN_HEAD_IS_DATA			1
 
 #define CMD_ID_TEST					0x0001
-#define CMD_ID_TEST_ARRAY			0x1234
+
+#define CMD_ID_D1					0x1233
+#define CMD_ID_D3					0x1234
 
 int RecvFrame();
 int CanPsConfig();
