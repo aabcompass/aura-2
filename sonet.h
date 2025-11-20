@@ -139,6 +139,8 @@ Z_DATA_TYPE_SON_D3_V0;
 #define CMD_SET_PHASE			0x36 /*0x0036 0x0000  <channel  32bit>  */
 
 #define CMD_PELTIER_CTRL		0x40 /*0x4000  0x0000  0x0000  0x0001 */
+#define CMD_PELTIER_ST_WITH_TMR	0x41 /*0x4000  0x0000  <time sec 32 bit> */
+#define CMD_PELTIER_GET_TMR		0x42
 
 
 #define CMD_CH_DIR				0x80

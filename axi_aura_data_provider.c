@@ -54,3 +54,19 @@ void AuraDataProviderSetCAPSWPhaseP(u32* p)
 	AuraDataProviderSetCAPSWPhase(phase);
 	xil_printf("phase=%d\n\r", phase);
 }
+
+void AuraDataProviderStartPeltierWithTimer(u32 time_seconds)
+{
+	Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_PELTIER_CTRL<<2), (time_seconds<<BITS_PELTIER_SET_TIMER) | (1<<BIT_PELTIER_CTRL_START));
+	Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_PELTIER_CTRL<<2), (time_seconds<<BITS_PELTIER_SET_TIMER));
+}
+
+u32 AuraDataProviderGetPeltierWithTimer()
+{
+	return Xil_In32(XPAR_AURA_PROVIDER_0_BASEADDR + (u32)(REGR_GET_PELTIER_TIMER<<2));
+}
+
+
+
+
+

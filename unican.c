@@ -156,6 +156,8 @@ void ProcessUNICANFrame(u8* RxFrame)
 					case CMD_SET_SYNC_THR: AuraDataProviderSetSyncThrP((u32*)RxFrame); break;
 					case CMD_SET_PHASE: AuraDataProviderSetCAPSWPhaseP((u32*)RxFrame); break;
 					case CMD_PELTIER_CTRL: EnPerlier((u32*)RxFrame); break;
+					case CMD_PELTIER_ST_WITH_TMR: StartPerlierForTime((u32*)RxFrame); break; //0x410000000300000000 //3 sec
+					case CMD_PELTIER_GET_TMR: CmdAuraDataProviderGetPeltierWithTimer(); break; //0x4200000000000000
 					case CMD_BOOT_INIT_STRUCT: BootInitializeStruct(); break; //0xD100000000000000
 					case CMD_BOOT_SET_BOOT_ADDR: BootSetBootBinAddr((u32*)RxFrame); break; //0xD200000000008000
 					case CMD_BOOT_SET_ELF_ADDR: BootSetElfAddr((u32*)RxFrame); break; //0xD300000000005400

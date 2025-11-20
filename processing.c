@@ -191,6 +191,18 @@ void EnPerlier(u32* p)
 	AuraDataProviderEnPerlier(p[3]);
 }
 
+void StartPerlierForTime(u32* p)
+{
+	AuraDataProviderStartPeltierWithTimer(p[3]);
+}
+
+void CmdAuraDataProviderGetPeltierWithTimer()
+{
+	u32 value =  AuraDataProviderGetPeltierWithTimer();
+	//xil_printf("Version sent\n\r");
+	SendFrameUnicanShort(CMD_PELTIER_GET_TMR, &value, 4);
+}
+
 void memcpy2flash_update(u8* data, int offset, int size)
 {
 	memcpy(flash_update+offset, data, size);
