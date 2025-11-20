@@ -199,8 +199,7 @@ void StartPerlierForTime(u32* p)
 void CmdAuraDataProviderGetPeltierWithTimer()
 {
 	u32 value =  AuraDataProviderGetPeltierWithTimer();
-	//xil_printf("Version sent\n\r");
-	SendFrameUnicanShort(CMD_PELTIER_GET_TMR, &value, 4);
+	SendFrameUnicanShort(CMD_FORMAT_QSPI_FLASH_0, &value, 4);
 }
 
 void memcpy2flash_update(u8* data, int offset, int size)
@@ -230,12 +229,14 @@ void FlashWrite_fw_zeros(u32 address, u32 byteCount)
 void FlashErase_ab_cmd(u16* p, int type)
 {
 	FlashErase_ab(((u32)p[6])<<8 /*Address*/, ((u32)p[7])<<8 /*ByteCount*/, type);
+	SendFrameUnicanShort(CMD_PELTIER_GET_TMR, 0, 0);
 }
 
 void Flash_set_global_offset(u32* p)
 {
 	flash_address_fw_write_offset = ((u32)p[3]);
 	xil_printf("flash_address_fw_write_offset=0x%08x\n\r", flash_address_fw_write_offset);
+	SendFrameUnicanShort(CMD_QSPI_GLOBAL_OFFSET, 0, 0);
 }
 
 void InitIntegrator();

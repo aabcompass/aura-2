@@ -72,7 +72,8 @@ int SendFrameUnicanShort(u16 id, u8* data, u16 len)
 {
 	u8 data_unican[8];
 	memcpy(data_unican, &id, 2);
-	memcpy(&data_unican[2], data, len);
+	if(len != 0)
+		memcpy(&data_unican[2], data, len);
 	return SendFrameUnican(UNICAN_HEAD_IS_CMD, data_unican, len+2);
 }
 
@@ -160,7 +161,7 @@ void ProcessUNICANFrame(u8* RxFrame)
 					case CMD_PELTIER_GET_TMR: CmdAuraDataProviderGetPeltierWithTimer(); break; //0x4200000000000000
 					case CMD_BOOT_INIT_STRUCT: BootInitializeStruct(); break; //0xD100000000000000
 					case CMD_BOOT_SET_BOOT_ADDR: BootSetBootBinAddr((u32*)RxFrame); break; //0xD200000000008000
-					case CMD_BOOT_SET_ELF_ADDR: BootSetElfAddr((u32*)RxFrame); break; //0xD300000000005400
+					case CMD_BOOT_SET_ELF_ADDR: BootSetElfAddr((u32*)RxFrame); break;   //0xD300000000005400
 					case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame, 0); break; //0xF000000000540004 Erase 4 sectors from  0x540000
 					case CMD_FORMAT_QSPI_FLASH_1: FlashErase_ab_cmd(RxFrame, 1); break; //0xF100000000001740
 					case CMD_QSPI_GLOBAL_OFFSET: Flash_set_global_offset(RxFrame); break; //0xF200000000005000
