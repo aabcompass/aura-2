@@ -193,15 +193,13 @@ int RecvFrame()
 	//u8 *FramePtr;
 	int Status;
 	int Index, i;
-
-
 	/*
 	 * Receive a frame and verify its contents.
 	 */
 	Status = XCanPs_Recv(CanInstPtr, RxFrame);
 	if (Status == XST_SUCCESS) {
-//		for(i=0;i<4;i++)
-//			xil_printf("%d. %08x\n\r", i, RxFrame[i]);
+		//for(i=0;i<4;i++)
+		//	xil_printf("%d. %08x\n\r", i, RxFrame[i]);
 	}
 #ifdef PROTOCOL_UNICAN
 	ProcessUNICANFrame((u8*)RxFrame);

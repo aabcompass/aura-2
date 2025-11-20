@@ -3,9 +3,10 @@
 
 #include "xbasic_types.h"
 
-#define VER_INFO "a10103"
+#define VER_INFO "a10201"
 
 #define USE_UART_COMMANDS	1
+#define START_UMMEDIATELLY	1
 
 #define PROTOCOL_UNICAN
 //#define PROTOCOL_HICAN
@@ -13,6 +14,7 @@
 
 #define CANBUS_BCK_ADDR   		0x0001
 #define CANBUS_SONET_ADDR 		0x002F
+#define CANBUS_SONET_BROADCAST	0x0000
 #define CANBUS_SONET_ADDR_MASK 	0x3FFF
 
 
@@ -39,7 +41,7 @@
 #define CHANNEL_RAW		0
 #define CHANNEL_INT		1
 
-#define N_DEFAULT_INTEGRATION			10000
+#define N_DEFAULT_INTEGRATION			200000
 #define N_DEFAULT_INTEGRATION_2FRAMES	1
 
 typedef struct

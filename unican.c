@@ -86,7 +86,7 @@ void SendFrameUnicanHeader(u16 id, u8* data, u16 len)
 	//sending header
 	memcpy(&header_unican[2], &id, 2);
 	memcpy(&header_unican[4], &len_p_2, 2);
-	SendFrameUnican(UNICAN_HEAD_IS_DATA, header_unican, 8);
+	SendFrameUnican(UNICAN_HEAD_IS_CMD, header_unican, 8);
 	for (i=0; i<24/8;i++)
 	{
 		SendFrameUnican(UNICAN_HEAD_IS_DATA, data+i*8, 8);
@@ -119,45 +119,52 @@ void ProcessUNICANFrame(u8* RxFrame)
 	u16 rcpt_data[3] = {0, 0, 0};
 	u32 i;
 	u16 crc,crc_rcv;
+	u32 id_reg;
+	id_reg = *(u32*)RxFrame;
+	//xil_printf("id_reg=0x%08x\n\r", id_reg);
 	if(long_message_type == NONE)
 	{
-		xil_printf("RcvCmd: %02x\n\r", RxFrame[8]);
-		if(RxFrame[8] == 0xFE)
+		if((((id_reg>>1) & CANBUS_SONET_ADDR_MASK) == CANBUS_SONET_ADDR) ||
+				(((id_reg>>1) & CANBUS_SONET_ADDR_MASK) == CANBUS_SONET_BROADCAST))
 		{
-			switch(RxFrame[10])
+			xil_printf("RcvCmd: %02x\n\r", RxFrame[8]);
+			if(RxFrame[8] == 0xFE)
 			{
-				case CANBUS_DATA_DIRECT_FLASH_UPDATE:
-					memcpy(&chunk_counter, &RxFrame[14], 2);
-					long_message_type = FLASH_UPDATE;
-					long_message_cnt = 0;
-					break;
+				switch(RxFrame[10])
+				{
+					case CANBUS_DATA_DIRECT_FLASH_UPDATE:
+						memcpy(&chunk_counter, &RxFrame[14], 2);
+						long_message_type = FLASH_UPDATE;
+						long_message_cnt = 0;
+						break;
+				}
 			}
-		}
-		else
-		{
-			switch(RxFrame[8])
+			else
 			{
-				case CMD_GET_VER: SendVersion2CAN(); break; //0x0100000000000000
-				case CMD_GET_BITSTREAM_VER: SendBitStreamVersion2CAN(); break; //0x0200000000000000
-				case CMD_RUN_ONCE: RunOnce(); break;
-				case CMD_MONITORING_ON:  SmStart(); break; //0x0800000000000000
-				case CMD_MONITORING_OFF:  SmStop(); break; //0x0900000000000000
-				//case CMD_ACQUIRE: RunOnce();  break; //0x0200000000000000
-				case CMD_BREAKDOWN_VOLT: WriteToMCP4728_ab((u16*)RxFrame); break; //0x2100AA0ABB0BCC0C
-				case CMD_SET_INTEGRATION: SetIntegration((u32*)RxFrame); break;
-				case CMD_SET_INTEGRATION2: SetIntegration_2frames((u32*)RxFrame); break;
-				case CMD_SET_CHANNEL: SetChannel((u32*)RxFrame); break; //0x3400000001000000
-				case CMD_SET_SYNC_THR: AuraDataProviderSetSyncThrP((u32*)RxFrame); break;
-				case CMD_SET_PHASE: AuraDataProviderSetCAPSWPhaseP((u32*)RxFrame); break;
-				case CMD_PELTIER_CTRL: EnPerlier((u32*)RxFrame); break;
-				case CMD_BOOT_INIT_STRUCT: BootInitializeStruct(); break; //0xD100000000000000
-				case CMD_BOOT_SET_BOOT_ADDR: BootSetBootBinAddr((u32*)RxFrame); break; //0xD200000000008000
-				case CMD_BOOT_SET_ELF_ADDR: BootSetElfAddr((u32*)RxFrame); break; //0xD300000000005400
-				case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame, 0); break; //0xF000000000540004 Erase 4 sectors from  0x540000
-				case CMD_FORMAT_QSPI_FLASH_1: FlashErase_ab_cmd(RxFrame, 1); break; //0xF100000000001740
-				case CMD_QSPI_GLOBAL_OFFSET: Flash_set_global_offset(RxFrame); break; //0xF200000000005000
+				switch(RxFrame[8])
+				{
+					case CMD_GET_VER: SendVersion2CAN(); break; //0x0100000000000000
+					case CMD_GET_BITSTREAM_VER: SendBitStreamVersion2CAN(); break; //0x0200000000000000
+					case CMD_RUN_ONCE: RunOnce(); break;
+					case CMD_MONITORING_ON:  SmStart(); break; //0x0800000000000000
+					case CMD_MONITORING_OFF:  SmStop(); break; //0x0900000000000000
+					//case CMD_ACQUIRE: RunOnce();  break; //0x0200000000000000
+					case CMD_BREAKDOWN_VOLT: WriteToMCP4728_ab((u16*)RxFrame); break; //0x2100AA0ABB0BCC0C
+					case CMD_SET_INTEGRATION: SetIntegration((u32*)RxFrame); break;
+					case CMD_SET_INTEGRATION2: SetIntegration_2frames((u32*)RxFrame); break;
+					case CMD_SET_CHANNEL: SetChannel((u32*)RxFrame); break; //0x3400000001000000
+					case CMD_SET_SYNC_THR: AuraDataProviderSetSyncThrP((u32*)RxFrame); break;
+					case CMD_SET_PHASE: AuraDataProviderSetCAPSWPhaseP((u32*)RxFrame); break;
+					case CMD_PELTIER_CTRL: EnPerlier((u32*)RxFrame); break;
+					case CMD_BOOT_INIT_STRUCT: BootInitializeStruct(); break; //0xD100000000000000
+					case CMD_BOOT_SET_BOOT_ADDR: BootSetBootBinAddr((u32*)RxFrame); break; //0xD200000000008000
+					case CMD_BOOT_SET_ELF_ADDR: BootSetElfAddr((u32*)RxFrame); break; //0xD300000000005400
+					case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame, 0); break; //0xF000000000540004 Erase 4 sectors from  0x540000
+					case CMD_FORMAT_QSPI_FLASH_1: FlashErase_ab_cmd(RxFrame, 1); break; //0xF100000000001740
+					case CMD_QSPI_GLOBAL_OFFSET: Flash_set_global_offset(RxFrame); break; //0xF200000000005000
+				}
+				//case CMD_CH_DIR: f_chdir((char*)(RxFrame+10)); break;
 			}
-			//case CMD_CH_DIR: f_chdir((char*)(RxFrame+10)); break;
 		}
 	}
 	else if(long_message_type == FLASH_UPDATE)

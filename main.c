@@ -2,8 +2,9 @@
 #include "xil_printf.h"
 #include "xstatus.h"
 #include "xuartps_hw.h"
+#include "xwdtps.h"
 
-
+#include "axi_aura_data_provider.h"
 
 #include "sonet.h"
 
@@ -30,6 +31,55 @@
 ****************************************************************************/
 
 u32 no_bitstream = 0;
+XWdtPs Watchdog;		/* Instance of WatchDog Timer	*/
+#define WDT_DEVICE_ID		XPAR_XWDTPS_0_DEVICE_ID
+
+int InitAndStopWatchDog(void)
+{
+	u32 Status = XST_SUCCESS;
+	XWdtPs_Config *ConfigPtr; 	/* Config structure of the WatchDog Timer */
+	//u32 CounterValue = 1;
+
+	ConfigPtr = XWdtPs_LookupConfig(WDT_DEVICE_ID);
+	Status = XWdtPs_CfgInitialize(&Watchdog,
+				ConfigPtr,
+				ConfigPtr->BaseAddress);
+	if (Status != XST_SUCCESS) {
+		print("Watchdog Driver init Failed \n\r");
+		return XST_FAILURE;
+	}
+
+	/*
+	 * Setting the divider value
+	 */
+	//XWdtPs_SetControlValue(&Watchdog,
+	//		XWDTPS_CLK_PRESCALE,
+	//		XWDTPS_CCR_PSCALE_4096);
+	/*
+	 * Convert time to  Watchdog counter reset value
+	 */
+	//CounterValue = ConvertTime_WdtCounter(WDT_EXPIRE_TIME);
+
+	/*
+	 * Set the Watchdog counter reset value
+	 */
+	//XWdtPs_SetControlValue(&Watchdog,
+	//		XWDTPS_COUNTER_RESET,
+	//		CounterValue);
+	/*
+	 * enable reset output, as we are only using this as a basic counter
+	 */
+	XWdtPs_EnableOutput(&Watchdog, XWDTPS_RESET_SIGNAL);
+
+	/*
+	 * Start the Watchdog timer
+	 */
+	XWdtPs_Stop(&Watchdog);
+
+	//XWdtPs_RestartWdt(&Watchdog);
+
+	return XST_SUCCESS;
+}
 
 
 void main(void)
@@ -90,6 +140,10 @@ void main(void)
 
 	print("\n\rAURA-C started\n\r");
 	xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V0));
+	u32 channel[4]; channel[3]=CHANNEL_INT; SetChannel(&channel);
+	if(START_UMMEDIATELLY)
+		SmStart();
+	InitAndStopWatchDog();
 	//while(1);
 	while(1)
 	{
