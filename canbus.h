@@ -13,7 +13,7 @@
 #define CMD_ID_D1					0x1233
 #define CMD_ID_D3					0x1234
 
-int RecvFrame();
+void RecvFrame();
 int CanPsConfig();
 int SendFrame(u32 ID_29bit, u8* data, u32 len);
 void ProcessCANframe(u8* RxFrame);

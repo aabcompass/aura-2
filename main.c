@@ -155,8 +155,8 @@ void main(void)
 		}
 #endif
 		Processing();
-		if(!IsCanEmpty())
-			RecvFrame();
+		//if(!IsCanEmpty())
+		RecvFrame();
 	}
 }
 

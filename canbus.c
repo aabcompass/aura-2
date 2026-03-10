@@ -72,96 +72,115 @@
 static u32 TxFrame[XCANPS_MAX_FRAME_SIZE_IN_WORDS];
 static u32 RxFrame[XCANPS_MAX_FRAME_SIZE_IN_WORDS];
 
+u32 current_interface = 0;
+
 /* Driver instance */
-static XCanPs Can;
-XCanPs *CanInstPtr = &Can;
+static XCanPs Can34[2];
+XCanPs *Can34InstPtr[2];
+//XCanPs *Can3InstPtr = &Can3;
+//XCanPs *Can4InstPtr = &Can4;
 
 
 int CanPsConfig()
 {
-	CanPsConfigByID(XPAR_XCANPS_1_DEVICE_ID);
+	Can34InstPtr[0] = &Can34[0];
+	Can34InstPtr[1] = &Can34[1];
+	CanPsConfigByID();//XPAR_XCANPS_1_DEVICE_ID
+	CanPsTune();
 }
 
 
-int CanPsConfigByID(u32 id)
+int CanPsConfigByID()
 {
 	int Status,i;
 
 	XCanPs_Config *ConfigPtr;
 
-	/*
-	 * Initialize the Can device.
-	 */
-	ConfigPtr = XCanPs_LookupConfig(/*CAN_DEVICE_ID*/id);
-	if (CanInstPtr == NULL) {
-		return XST_FAILURE;
+	for(i=0;i<2;i++)
+	{
+		/*
+		 * Initialize the Can device.
+		 */
+		ConfigPtr = XCanPs_LookupConfig(/*CAN_DEVICE_ID*//*id*/1-i);
+		if (Can34InstPtr[i] == NULL) {
+			return XST_FAILURE;
+		}
+		Status = XCanPs_CfgInitialize(Can34InstPtr[i],
+						ConfigPtr,
+						ConfigPtr->BaseAddr);
+		if (Status != XST_SUCCESS) {
+			return XST_FAILURE;
+		}
 	}
-	Status = XCanPs_CfgInitialize(CanInstPtr,
-					ConfigPtr,
-					ConfigPtr->BaseAddr);
-	if (Status != XST_SUCCESS) {
-		return XST_FAILURE;
+}
+
+int CanPsTune()
+{
+	int Status,i;
+
+	for(i=0;i<2;i++)
+	{
+		/*
+		 * Run self-test on the device, which verifies basic sanity of the
+		 * device and the driver.
+		 */
+		Status = XCanPs_SelfTest(Can34InstPtr[i]);
+		if (Status != XST_SUCCESS) {
+			return XST_FAILURE;
+		}
+
+		/*
+		 * Enter Configuration Mode so we can setup Baud Rate Prescaler
+		 * Register (BRPR) and Bit Timing Register (BTR).
+		 */
+		XCanPs_EnterMode(Can34InstPtr[i], XCANPS_MODE_CONFIG);
+		while(XCanPs_GetMode(Can34InstPtr[i]) != XCANPS_MODE_CONFIG);
+
+		/*
+		 * Setup Baud Rate Prescaler Register (BRPR) and
+		 * Bit Timing Register (BTR).
+		 */
+		XCanPs_SetBaudRatePrescaler(Can34InstPtr[i], TEST_BRPR_BAUD_PRESCALAR);
+		XCanPs_SetBitTiming(Can34InstPtr[i], TEST_BTR_SYNCJUMPWIDTH,
+					TEST_BTR_SECOND_TIMESEGMENT,
+
+					TEST_BTR_FIRST_TIMESEGMENT);
+
+		/******************************************************************/
+		/*                  ДОБАВЛЕННЫЙ КОД ДЛЯ ФИЛЬТРОВ                    */
+		/******************************************************************/
+
+		/* 1. Отключаем все 4 фильтра перед настройкой */
+		XCanPs_AcceptFilterDisable(Can34InstPtr[i], XCANPS_AFR_UAF1_MASK);
+		XCanPs_AcceptFilterDisable(Can34InstPtr[i], XCANPS_AFR_UAF2_MASK);
+		XCanPs_AcceptFilterDisable(Can34InstPtr[i], XCANPS_AFR_UAF3_MASK);
+		XCanPs_AcceptFilterDisable(Can34InstPtr[i], XCANPS_AFR_UAF4_MASK);
+
+		/* 2. Задаем ID и маску для первого фильтра (индекс 0) */
+		// Для 29-битных ID, значения просто передаются в функцию.
+		// Драйвер сам разместит их в нужных битах регистров AFIR1/AFMR1.
+		u32 Id   = CANBUS_SONET_ADDR;
+		u32 Mask = CANBUS_SONET_ADDR_MASK;
+
+		Status = XCanPs_AcceptFilterSet(Can34InstPtr[i], XCANPS_AFR_UAF1_MASK, Mask, Id);
+		if (Status != XST_SUCCESS) {
+			return XST_FAILURE;
+		}
+
+		/* 3. Включаем первый фильтр */
+		XCanPs_AcceptFilterEnable(Can34InstPtr[i], XCANPS_AFR_UAF1_MASK);
+
+		xil_printf("XCanPs_AcceptFilterGetEnabled returned 0x%08x\n\r", XCanPs_AcceptFilterGetEnabled(Can34InstPtr[i]));
+
+		/******************************************************************/
+		/*                     КОНЕЦ КОДА ДЛЯ ФИЛЬТРОВ                      */
+		/******************************************************************/
+
+
+		XCanPs_EnterMode(Can34InstPtr[i], XCANPS_MODE_NORMAL);
+		while(XCanPs_GetMode(Can34InstPtr[i]) != XCANPS_MODE_NORMAL);
+
 	}
-
-	/*
-	 * Run self-test on the device, which verifies basic sanity of the
-	 * device and the driver.
-	 */
-	Status = XCanPs_SelfTest(CanInstPtr);
-	if (Status != XST_SUCCESS) {
-		return XST_FAILURE;
-	}
-
-	/*
-	 * Enter Configuration Mode so we can setup Baud Rate Prescaler
-	 * Register (BRPR) and Bit Timing Register (BTR).
-	 */
-	XCanPs_EnterMode(CanInstPtr, XCANPS_MODE_CONFIG);
-	while(XCanPs_GetMode(CanInstPtr) != XCANPS_MODE_CONFIG);
-
-	/*
-	 * Setup Baud Rate Prescaler Register (BRPR) and
-	 * Bit Timing Register (BTR).
-	 */
-	XCanPs_SetBaudRatePrescaler(CanInstPtr, TEST_BRPR_BAUD_PRESCALAR);
-	XCanPs_SetBitTiming(CanInstPtr, TEST_BTR_SYNCJUMPWIDTH,
-				TEST_BTR_SECOND_TIMESEGMENT,
-
-				TEST_BTR_FIRST_TIMESEGMENT);
-
-	/******************************************************************/
-	/*                  ДОБАВЛЕННЫЙ КОД ДЛЯ ФИЛЬТРОВ                    */
-	/******************************************************************/
-
-	/* 1. Отключаем все 4 фильтра перед настройкой */
-	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF1_MASK);
-	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF2_MASK);
-	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF3_MASK);
-	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF4_MASK);
-
-	/* 2. Задаем ID и маску для первого фильтра (индекс 0) */
-	// Для 29-битных ID, значения просто передаются в функцию.
-	// Драйвер сам разместит их в нужных битах регистров AFIR1/AFMR1.
-	u32 Id   = CANBUS_SONET_ADDR;
-	u32 Mask = CANBUS_SONET_ADDR_MASK;
-
-	Status = XCanPs_AcceptFilterSet(CanInstPtr, XCANPS_AFR_UAF1_MASK, Mask, Id);
-	if (Status != XST_SUCCESS) {
-		return XST_FAILURE;
-	}
-
-	/* 3. Включаем первый фильтр */
-	XCanPs_AcceptFilterEnable(CanInstPtr, XCANPS_AFR_UAF1_MASK);
-
-	xil_printf("XCanPs_AcceptFilterGetEnabled returned 0x%08x\n\r", XCanPs_AcceptFilterGetEnabled(CanInstPtr));
-
-	/******************************************************************/
-	/*                     КОНЕЦ КОДА ДЛЯ ФИЛЬТРОВ                      */
-	/******************************************************************/
-
-
-	XCanPs_EnterMode(CanInstPtr, XCANPS_MODE_NORMAL);
-	while(XCanPs_GetMode(CanInstPtr) != XCANPS_MODE_NORMAL);
 
 	return Status;
 }
@@ -176,45 +195,60 @@ int SendFrame(u32 ID_29bit, u8* data, u32 len)
 	TxFrame[1] = (u32)XCanPs_CreateDlcValue(len);
 	memcpy(&TxFrame[2], data, 8);
 
-	while (XCanPs_IsTxFifoFull(CanInstPtr) == TRUE);
+	while (XCanPs_IsTxFifoFull(Can34InstPtr[current_interface]) == TRUE);
 
 
 	//for(i=0;i<4;i++)
 	//	xil_printf("%d. %08x\n\r", i, TxFrame[i]);
 
-	return XCanPs_Send(CanInstPtr, TxFrame);
+	return XCanPs_Send(Can34InstPtr[current_interface], TxFrame);
 }
 
 
 
 
-int RecvFrame()
+void RecvFrame()
 {
 	//u8 *FramePtr;
 	int Status;
-	int Index, i;
-	/*
-	 * Receive a frame and verify its contents.
-	 */
-	Status = XCanPs_Recv(CanInstPtr, RxFrame);
-	if (Status == XST_SUCCESS) {
-		//for(i=0;i<4;i++)
-		//	xil_printf("%d. %08x\n\r", i, RxFrame[i]);
-	}
-#ifdef PROTOCOL_UNICAN
-	ProcessUNICANFrame((u8*)RxFrame);
-#elif PROTOCOL_HICAN
-	ProcessHicanframe((u8*)RxFrame);
-#else
-#error "CanBus protocol is not defined"
-#endif
 
-	return Status;
+	if(!XCanPs_IsRxEmpty(Can34InstPtr[0]))
+	{
+		Status = XCanPs_Recv(Can34InstPtr[0], RxFrame);
+		if (Status == XST_SUCCESS) {
+			//for(i=0;i<4;i++)
+			//	xil_printf("%d. %08x\n\r", i, RxFrame[i]);
+		}
+		#ifdef PROTOCOL_UNICAN
+			ProcessUNICANFrame((u8*)RxFrame);
+		#elif PROTOCOL_HICAN
+			ProcessHicanframe((u8*)RxFrame);
+		#else
+		#error "CanBus protocol is not defined"
+		#endif
+		current_interface = 0;
+	}
+	else if(!XCanPs_IsRxEmpty(Can34InstPtr[1]))
+	{
+		Status = XCanPs_Recv(Can34InstPtr[1], RxFrame);
+		if (Status == XST_SUCCESS) {
+			//for(i=0;i<4;i++)
+			//	xil_printf("%d. %08x\n\r", i, RxFrame[i]);
+		}
+		#ifdef PROTOCOL_UNICAN
+			ProcessUNICANFrame((u8*)RxFrame);
+		#elif PROTOCOL_HICAN
+			ProcessHicanframe((u8*)RxFrame);
+		#else
+		#error "CanBus protocol is not defined"
+		#endif
+		current_interface = 1;
+	}
 }
 
 u32 IsCanEmpty()
 {
-	return XCanPs_IsRxEmpty(CanInstPtr);
+	return XCanPs_IsRxEmpty(Can34InstPtr[0]) && XCanPs_IsRxEmpty(Can34InstPtr[1]);
 }
 
 
