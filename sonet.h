@@ -3,10 +3,10 @@
 
 #include "xbasic_types.h"
 
-#define VER_INFO "a10202"
+#define VER_INFO "a10203"
 
-#define USE_UART_COMMANDS	0
-#define START_UMMEDIATELLY	1
+#define USE_UART_COMMANDS	1
+#define START_UMMEDIATELLY	0
 
 #define PROTOCOL_UNICAN
 //#define PROTOCOL_HICAN
