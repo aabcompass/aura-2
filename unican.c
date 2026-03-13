@@ -1,3 +1,9 @@
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
 #include "xbasic_types.h"
 #include "canbus.h"
 #include "sonet.h"

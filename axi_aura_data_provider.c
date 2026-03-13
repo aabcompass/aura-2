@@ -1,3 +1,10 @@
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+
 #include "xparameters.h"
 #include "axi_aura_data_provider.h"
 #include "sonet.h"

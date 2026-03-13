@@ -1,3 +1,9 @@
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
 #ifndef AXI_AURA_DATA_PROVIDER_H
 #define AXI_AURA_DATA_PROVIDER_H
 

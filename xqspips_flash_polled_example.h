@@ -1,3 +1,10 @@
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+
 #ifndef XQSPIPS_FLASH_POLLED_EXAMPLE_H
 #define XQSPIPS_FLASH_POLLED_EXAMPLE_H
 

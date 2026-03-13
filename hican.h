@@ -1,3 +1,9 @@
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
 #ifndef HICAN_H
 #define HICAN_H
 

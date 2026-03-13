@@ -1,3 +1,9 @@
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
 #ifndef SONET_H
 #define SONET_H
 

@@ -1,3 +1,9 @@
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
 #include "xparameters.h"
 #include "xil_printf.h"
 #include "xstatus.h"
