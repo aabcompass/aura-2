@@ -16,6 +16,7 @@
 #include "xintegrator_2frames.h"
 #include "xintegrator_2frames_hw.h"
 
+#include "axi_time_register.h"
 
 DATA_TYPE_SON_D1_V0 sonet_frame_raw;
 DATA_TYPE_SON_D3_V0 sonet_frame_int;
@@ -266,4 +267,10 @@ void FillFrame()
 	sonet_frame_raw.trig_type = 7;
 	sonet_frame_raw.ts.unix_time = 1741071797;
 	sonet_frame_raw.ts.n_gtu = 123456;
+}
+
+void decode_can_time(u32 *can_data)
+{
+	print("Time acceepted\n\r");
+	AXI_TIME_REG_SetTimeSec(can_data[3]);
 }

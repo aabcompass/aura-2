@@ -9,7 +9,7 @@
 
 #include "xbasic_types.h"
 
-#define VER_INFO "a10201"
+#define VER_INFO "a10202"
 
 #define USE_UART_COMMANDS	1
 #define START_UMMEDIATELLY	0
@@ -134,6 +134,9 @@ Z_DATA_TYPE_SON_D3_V0;
 
 #define CMD_GET_PPS_CNT			0x10
 #define CMD_SET_PPS_INTERNAL	0x11
+
+#define CMD_SET_TIME_BCD		0x18 //not implemented
+#define CMD_SET_TIME_BIN		0x19
 
 #define CMD_BREAKDOWN_MODE		0x20
 #define CMD_BREAKDOWN_VOLT		0x21

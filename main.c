@@ -11,7 +11,7 @@
 #include "xwdtps.h"
 
 #include "axi_aura_data_provider.h"
-
+#include "axi_time_register.h"
 #include "sonet.h"
 
 //#include "xiicps.h"
@@ -150,6 +150,7 @@ void main(void)
 	if(START_UMMEDIATELLY)
 		SmStart();
 	InitAndStopWatchDog();
+	AXI_TIME_REG_EnableIntIncrement();
 	//while(1);
 	while(1)
 	{

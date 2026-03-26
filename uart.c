@@ -15,6 +15,7 @@
 #include "xqspips_flash_polled_example.h"
 #include "fsbl.h"
 #include "ff.h"
+#include "axi_time_register.h"
 
 #define BIG_ARRAY_SIZE	(8192/16)
 extern DATA_TYPE_SON_D1_V0 sonet_frame_raw;
@@ -195,6 +196,7 @@ void ProcessUartCommands(char c)
 		xil_printf("GetGpio1PPS()=%d\n\r", GetGpio1PPS());
 		xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V0));
 		xil_printf("sizeof(Z_DATA_TYPE_SON_D3_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D3_V0));
+		xil_printf("UNIXTIME: %d\n\r", AXI_TIME_REG_GetTimeSec());
 		//PcapDumpRegisters();
 		//f_getcwd(buff, len)
 	}
@@ -234,6 +236,7 @@ void ProcessUartCommands(char c)
 	else if(c == 'b')
 	{
 		BootDisplayStruct();
+
 	}
 	else if(c == 'i')
 	{
