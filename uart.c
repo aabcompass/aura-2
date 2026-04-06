@@ -155,7 +155,17 @@ void ProcessUartCommands(char c)
 
 	    /* Unregister work area */
 	    f_unmount("1:");
-
+	}
+	else if(c == 'E')
+	{
+	    // 1:/ - это ваш eMMC или SD диск, который вы уже используете
+	    //Run_eMMC_SpeedTest("1:/");
+	}
+	else if(c == 'I')
+	{
+		// Не забудьте смонтировать диск перед проверкой, если он еще не смонтирован!
+		//Print_eMMC_Space("1:/");
+		SDlibTest();
 	}
 	else if(c == 'F')
 	{
