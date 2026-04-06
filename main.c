@@ -163,7 +163,7 @@ void main(void)
 			//my_print("*");
 		}
 #endif
-		Processing();
+		ProcessingMonitor();
 		if(!IsCanEmpty())
 			RecvFrame();
 	}

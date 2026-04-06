@@ -41,9 +41,9 @@ typedef enum  {IM_IDLE,
 	IM_LIVE_CONT3,
 	IM_LIVE_CONT4,
 	IM_LIVE_CONT5,
-	IM_LIVE_END} instrument_mode_type;
+	IM_LIVE_END} monitoring_state_monitoring_type;
 
-instrument_mode_type instrument_mode = IM_IDLE;
+	monitoring_state_monitoring_type monitoring_state = IM_IDLE;
 u32 stop_flag = 0;
 u32 sm_counter = 0;
 
@@ -70,7 +70,7 @@ void SetChannel(u32* p) //CHANNEL_RAW or CHANNEL_INT
 void SmStart()
 {
 	print("SM started\n\r");
-	instrument_mode = IM_LIVE_START;
+	monitoring_state = IM_LIVE_START;
 }
 
 
@@ -82,20 +82,20 @@ void SmStop()
 
 u32 GetSMStatus()
 {
-	return instrument_mode;
+	return monitoring_state;
 }
 
 u32 RunOnce()
 {
 	print("SM started\n\r");
-	instrument_mode = IM_LIVE_START;
+	monitoring_state = IM_LIVE_START;
 	stop_flag = 1;
 }
 
-void Processing()
+void ProcessingMonitor()
 {
 	int i,j;
-	switch(instrument_mode)
+	switch(monitoring_state)
 	{
 		case IM_IDLE:
 			break;
@@ -105,17 +105,17 @@ void Processing()
 				AuraDataProviderSetNFrames(N_OF_FRAMES_D1_V0*integration_2frames);
 			else if(current_channel == CHANNEL_INT)
 				AuraDataProviderSetNFrames(N_OF_FRAMES_D3_V0*integration);
-			instrument_mode = IM_LIVE_CONT1;
+			monitoring_state = IM_LIVE_CONT1;
 			break;
 		case IM_LIVE_CONT1:
 			print("s");
 			AuraDataProviderStart();
-			instrument_mode = IM_LIVE_CONT2;
+			monitoring_state = IM_LIVE_CONT2;
 			break;
 		case IM_LIVE_CONT2:
 			if(AuraDataProviderIsReady()) {
 				print(".");
-				instrument_mode = IM_LIVE_CONT3;
+				monitoring_state = IM_LIVE_CONT3;
 			}
 			break;
 		case IM_LIVE_CONT3:
@@ -125,7 +125,7 @@ void Processing()
 					Receive((u32*)&sonet_frame_raw.frames[0].pixels_fs[0], CHANNEL_RAW);
 				else if(current_channel == CHANNEL_INT)
 					Receive((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT);
-				instrument_mode = IM_LIVE_CONT4;
+				monitoring_state = IM_LIVE_CONT4;
 			//}
 			break;
 		case IM_LIVE_CONT4:
@@ -148,12 +148,12 @@ void Processing()
    				else if(current_channel == CHANNEL_INT)
    					SendFrameUnicanLong(CMD_ID_D3, &sonet_frame_int, sizeof(DATA_TYPE_SON_D3_V0));
    				print("Frame UNICAN array sent\n\r");
-   				instrument_mode = IM_LIVE_CONT5;
+   				monitoring_state = IM_LIVE_CONT5;
    			//}
 			break;
 		case IM_LIVE_CONT5:
 			if(sm_counter++ == 300000) {
-				instrument_mode = IM_LIVE_START;
+				monitoring_state = IM_LIVE_START;
 				sm_counter = 0;
 			}
 			if(sm_counter%30000 == 0) {
@@ -162,7 +162,7 @@ void Processing()
 			if(stop_flag == 1) {
 				stop_flag = 0;
 				sm_counter = 0;
-				instrument_mode = IM_IDLE;
+				monitoring_state = IM_IDLE;
 			}
 			break;
 	}
@@ -273,4 +273,9 @@ void decode_can_time(u32 *can_data)
 {
 	print("Time acceepted\n\r");
 	AXI_TIME_REG_SetTimeSec(can_data[3]);
+}
+
+void ProcessingGathering()
+{
+
 }
