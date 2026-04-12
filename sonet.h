@@ -9,6 +9,7 @@
 
 #include "xbasic_types.h"
 
+
 #define VER_INFO "a10203"
 
 #define USE_UART_COMMANDS	1
@@ -38,8 +39,8 @@
 
 #define N_OF_PIX_TOTAL					(N_OF_PIX_FS + N_OF_PIX_SPECTRUM + N_OF_PIX_LIMB)
 
-#define N_OF_FRAMES_D1_V0 				100
-#define N_OF_FRAMES_D3_V0 				10
+#define N_OF_FRAMES_D1_V0 				25
+#define N_OF_FRAMES_D3_V0 				25
 
 #define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
 
@@ -80,6 +81,15 @@ typedef struct
 	u32 unix_time; /*Number of seconds from power-on. This time can be adjusted to a battery time*/
 } TimeStamp_dual;
 
+// Структура параметров, получаемых с борта
+typedef struct
+{
+	u32 latitude;
+	u32 longitude;
+	u32 altitude;
+	u32 unix_timestamp;
+} Geospatial;
+
 typedef struct
 {
 	u16 temp_sensor[N_OF_TEMP_SENSORS];
@@ -113,6 +123,21 @@ typedef struct
 
 typedef struct
 {
+	// Unix timestamp
+	TimeStamp_dual ts;
+	// Flags
+	uint64_t trig_type;
+	Geospatial geospatial;
+	u8 hv1_ph;
+	u8 hv2_sp;
+	u8 hv3_limb;
+	u8 status_word;
+	Temp_sensors temp_sensors;
+	Sonet_sensors_AURA_1_int frames[N_OF_FRAMES_D3_V0];
+} DATA_TYPE_SON_D3_V1;
+
+typedef struct
+{
 	SonetHeader sh;
 	DATA_TYPE_SON_D1_V0 payload;
 }
@@ -124,6 +149,53 @@ typedef struct
 	DATA_TYPE_SON_D3_V0 payload;
 }
 Z_DATA_TYPE_SON_D3_V0;
+
+typedef struct
+{
+	SonetHeader sh;
+	DATA_TYPE_SON_D3_V1 payload;
+}
+Z_DATA_TYPE_SON_D3_V1;
+
+// Listings structures
+
+typedef struct
+{
+	SonetHeader sonet_header;    //CAN message 1
+	uint64_t file_numerical_name_ext; //CAN message 2
+	u32 file_size;               //CAN message 3
+	u16 crc;                     //CAN message 3 cont
+}
+Listing_record;
+
+#define FILE_FRAGMENT_SIZE	(4*46*4)
+
+typedef struct
+{
+	SonetHeader sonet_header;  //CAN message 1
+	u32 file_numerical_name;   //CAN message 2
+	u32 file_offset;
+	u16 fragment_size;         //CAN message 3
+	u16 reserved[3];
+	u8 data[FILE_FRAGMENT_SIZE];
+	u16 crc;
+}
+File_fragment;
+
+// Структура данных телеметрии
+typedef struct
+{
+	SonetHeader sonet_header;   //CAN message 0 //стандартный заголовок
+	u16 counter;                //CAN message 1 // Счетчик отправленных пакетов телеметрии
+	u16 voltage_code;                           //Код напряжения питания ядра Xilinx
+	u32 seconds_from_power_on;                  //Секунд с момента последней загрузки
+	Temp_sensors temp_sensors;  //CAN message 2 // Значения с 4х датчиков температуры
+	Geospatial geospatial;      //CAN message 3-4 // latitude longitude altitude  unix_timestamp
+	u16 crc;                    //CAN message 5
+}
+Telemetry_packet;
+
+//
 
 
 #define CMD_GET_VER				0x01

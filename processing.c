@@ -41,9 +41,21 @@ typedef enum  {IM_IDLE,
 	IM_LIVE_CONT3,
 	IM_LIVE_CONT4,
 	IM_LIVE_CONT5,
-	IM_LIVE_END} monitoring_state_monitoring_type;
+	IM_LIVE_END} monitoring_state_type;
 
-	monitoring_state_monitoring_type monitoring_state = IM_IDLE;
+	monitoring_state_type monitoring_state = IM_IDLE;
+
+typedef enum  {GATH_IDLE,
+	GATH_START,
+	GATH_CONT1,
+	GATH_CONT2,
+	GATH_CONT3,
+	GATH_CONT4,
+	GATH_CONT5,
+	GATH_END} gathering_state_type;
+
+	gathering_state_type gathering_state = GATH_IDLE;
+
 u32 stop_flag = 0;
 u32 sm_counter = 0;
 
@@ -277,5 +289,72 @@ void decode_can_time(u32 *can_data)
 
 void ProcessingGathering()
 {
+/*	int i,j;
+	switch(gathering_state)
+	{
+		case GATH_IDLE:
+			break;
+		case GATH_START:
+			print("Setting n_frames...\n\r");
+			AuraDataProviderSetNFrames(n_of_frames_gathering*integration);
+			gathering_state = GATH_CONT1;
+			break;
+		case IM_LIVE_CONT1:
+			print("s");
+			AuraDataProviderStart();
+			gathering_state = IM_LIVE_CONT2;
+			break;
+		case IM_LIVE_CONT2:
+			if(AuraDataProviderIsReady()) {
+				print(".");
+				gathering_state = IM_LIVE_CONT3;
+			}
+			break;
+		case IM_LIVE_CONT3:
+			//if(IsLast_c()) {
+				print("Readout from FIFO...\n\r");
 
+				Receive((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT);
+				gathering_state = IM_LIVE_CONT4;
+			//}
+			break;
+		case IM_LIVE_CONT4:
+   			//if(IsLast_c())
+   			//{
+   				print("Filling the packet with art. data\n\r");
+   	//			for(i=0;i<N_OF_FRAMES_D3_V0;i++) {
+   	//				for(j=0;j<N_OF_PIX_FS;j++) {
+   	//					sonet_frame_int.frames[i].pixels_fs[j] = j;
+   	//				}
+   	//				for(j=0;j<N_OF_PIX_SPECTRUM;j++) {
+   	//					sonet_frame_int.frames[i].pixels_spectrum[j] = j;
+   	//				}
+   	//				for(j=0;j<N_OF_PIX_LIMB;j++) {
+   	//					sonet_frame_int.frames[i].pixels_limb[j] = j;
+   	//				}
+   	//			}
+   				if(current_channel == CHANNEL_RAW)
+   					SendFrameUnicanLong(CMD_ID_D1, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
+   				else if(current_channel == CHANNEL_INT)
+   					SendFrameUnicanLong(CMD_ID_D3, &sonet_frame_int, sizeof(DATA_TYPE_SON_D3_V0));
+   				print("Frame UNICAN array sent\n\r");
+   				gathering_state = IM_LIVE_CONT5;
+   			//}
+			break;
+		case IM_LIVE_CONT5:
+			if(sm_counter++ == 300000) {
+				gathering_state = IM_LIVE_START;
+				sm_counter = 0;
+			}
+			if(sm_counter%30000 == 0) {
+				print("%");
+			}
+			if(stop_flag == 1) {
+				stop_flag = 0;
+				sm_counter = 0;
+				gathering_state = IM_IDLE;
+			}
+			break;
+	}
+*/
 }
