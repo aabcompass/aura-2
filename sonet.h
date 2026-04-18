@@ -162,14 +162,16 @@ Z_DATA_TYPE_SON_D3_V1;
 typedef struct
 {
 	SonetHeader sonet_header;    //CAN message 1
-	uint64_t file_numerical_name_ext; //CAN message 2
-	u32 file_size;               //CAN message 3
-	u16 crc;                     //CAN message 3 cont
+	u32 file_numerical_name;     //CAN message 2
+	u32 file_size;               //CAN message 2
+	u16 is_last_record;          //CAN message 3 (0 - not last, 1 - last)
+	u16 crc;                     //CAN message 3
 }
 Listing_record;
 
-#define FILE_FRAGMENT_SIZE	(4*46*4)
+#define FILE_FRAGMENT_SIZE	(sizeof(u32)*N_OF_PIX_TOTAL*4)
 
+#define ID_FILE_FRAGMENT 0x1236
 typedef struct
 {
 	SonetHeader sonet_header;  //CAN message 1
@@ -221,6 +223,14 @@ Telemetry_packet;
 #define CMD_SET_PHASE			0x36 /*0x0036 0x0000  <channel  32bit>  */
 
 #define CMD_PELTIER_CTRL		0x40 /*0x4000  0x0000  0x0000  0x0001 */
+
+#define CMD_GET_EMMC_FREE_SPACE	0x60
+#define CMD_SET_CURRENT_DIR		0x61
+#define CMD_GET_LISTING			0x62
+#define CMD_SET_CURRENT_FILE	0x63
+#define CMD_GET_FILE_FRAGMENT	0x64
+#define CMD_RM_FILE				0x65
+#define CMD_RM_ALL_SCI			0x66
 
 
 #define CMD_CH_DIR				0x80

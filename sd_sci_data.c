@@ -225,15 +225,19 @@ int SDstartReading(uint32_t dir_name, uint32_t filename, char* data, uint32_t nu
     return SD_OK;
 }
 
-int SDcontinueReading(FIL* descriptor, char* data, uint32_t num_bytes, uint32_t pos) {
+int SDcontinueReading(FIL* descriptor, char* data, uint32_t num_bytes, uint32_t pos, uint32_t* bytes_read)
+{
     if (!descriptor) return SD_ERR_INVALID_PARAM;
+    if (bytes_read) *bytes_read = 0;
 
     if (f_lseek(descriptor, pos) != FR_OK) return SD_ERR_FILE_SYS;
 
     UINT br;
-    if (f_read(descriptor, data, num_bytes, &br) != FR_OK || br != num_bytes) {
+    if (f_read(descriptor, data, num_bytes, &br) != FR_OK) {
         return SD_ERR_IO;
     }
+
+    if (bytes_read) *bytes_read = br; // Передаем реальное количество прочитанных байт
     return SD_OK;
 }
 
@@ -401,7 +405,18 @@ int SDremoveAllDirs(void) {
     return SD_OK;
 }
 
+int SDgetFreeSpace(uint32_t* mb_free) {
+    if (!mb_free) return SD_ERR_INVALID_PARAM;
 
+    // Передаем 0, так как нам не нужно резервировать место, а нужно только
+    // инициализировать кэш g_free_space_bytes, если это еще не сделано.
+    int space_stat = CheckFreeSpace(0);
+    if (space_stat != SD_OK) return space_stat;
+
+    // Переводим байты в Мегабайты
+    *mb_free = (uint32_t)(g_free_space_bytes / (1024 * 1024));
+    return SD_OK;
+}
 
 
 void SDlibTest(void) {
@@ -473,13 +488,13 @@ void SDlibTest(void) {
 
         /* Читаем вторую порцию (18 байт) со смещением 17 */
         for(int i=0; i<64; i++) read_buf[i] = 0;
-        res = SDcontinueReading(desc, read_buf, 18, 17);
+        res = SDcontinueReading(desc, read_buf, 18, 17, NULL);
         if (res == SD_OK) xil_printf("   Chunk 2: %s\r\n", read_buf);
         else xil_printf("   Chunk 2 FAILED (Error: %d)\r\n", res);
 
         /* Читаем третью порцию (14 байт) со смещением 17+18 = 35 */
         for(int i=0; i<64; i++) read_buf[i] = 0;
-        res = SDcontinueReading(desc, read_buf, 14, 35);
+        res = SDcontinueReading(desc, read_buf, 14, 35, NULL);
         if (res == SD_OK) xil_printf("   Chunk 3: %s\r\n", read_buf);
         else xil_printf("   Chunk 3 FAILED (Error: %d)\r\n", res);
 
@@ -507,7 +522,7 @@ void SDlibTest(void) {
         SD_ListingItem_t item;
         uint32_t pos = 0;
         while (pos < list_size) {
-            if (SDcontinueReading(desc, (char*)&item, sizeof(SD_ListingItem_t), pos) == SD_OK) {
+            if (SDcontinueReading(desc, (char*)&item, sizeof(SD_ListingItem_t), pos, NULL) == SD_OK) {
                 xil_printf("   -> File: %lu, Size: %lu bytes\r\n", item.name_val, item.size_val);
             }
             pos += sizeof(SD_ListingItem_t);
@@ -528,7 +543,7 @@ void SDlibTest(void) {
         SD_ListingItem_t item;
         uint32_t pos = 0;
         while (pos < list_size) {
-            if (SDcontinueReading(desc, (char*)&item, sizeof(SD_ListingItem_t), pos) == SD_OK) {
+            if (SDcontinueReading(desc, (char*)&item, sizeof(SD_ListingItem_t), pos, NULL) == SD_OK) {
                 xil_printf("   -> Directory: %lu\r\n", item.name_val);
             }
             pos += sizeof(SD_ListingItem_t);

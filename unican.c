@@ -163,6 +163,15 @@ void ProcessUNICANFrame(u8* RxFrame)
 					case CMD_SET_SYNC_THR: AuraDataProviderSetSyncThrP((u32*)RxFrame); break;
 					case CMD_SET_PHASE: AuraDataProviderSetCAPSWPhaseP((u32*)RxFrame); break;
 					case CMD_PELTIER_CTRL: EnPerlier((u32*)RxFrame); break;
+
+					case CMD_GET_EMMC_FREE_SPACE: GetEmmcFreeSpace(); break; // 0x60
+					case CMD_SET_CURRENT_DIR:     SetCurrentDir((u32*)RxFrame); break; // 0x61
+					case CMD_GET_LISTING:         GetListing((u32*)RxFrame); break; // 0x62
+					case CMD_SET_CURRENT_FILE:    SetCurrentFile((u32*)RxFrame); break; // 0x63
+					case CMD_GET_FILE_FRAGMENT:   GetFileFragment((u32*)RxFrame); break; // 0x64
+					case CMD_RM_FILE:             RemoveFile((u32*)RxFrame); break; // 0x65
+					case CMD_RM_ALL_SCI:          RemoveAllSciData(); break; // 0x66
+
 					case CMD_BOOT_INIT_STRUCT: BootInitializeStruct(); break; //0xD100000000000000
 					case CMD_BOOT_SET_BOOT_ADDR: BootSetBootBinAddr((u32*)RxFrame); break; //0xD200000000008000
 					case CMD_BOOT_SET_ELF_ADDR: BootSetElfAddr((u32*)RxFrame); break; //0xD300000000005400

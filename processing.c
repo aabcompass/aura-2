@@ -17,6 +17,7 @@
 #include "xintegrator_2frames_hw.h"
 
 #include "axi_time_register.h"
+#include "sd_sci_data.h"
 
 DATA_TYPE_SON_D1_V0 sonet_frame_raw;
 DATA_TYPE_SON_D3_V0 sonet_frame_int;
@@ -285,6 +286,222 @@ void decode_can_time(u32 *can_data)
 {
 	print("Time acceepted\n\r");
 	AXI_TIME_REG_SetTimeSec(can_data[3]);
+}
+
+/* Состояние для чтения файлов по CAN */
+static uint32_t g_current_read_dir = 0;
+static uint32_t g_current_read_file = 0;
+static FIL* g_current_read_desc = NULL;
+
+void SetCurrentDir(u32* RxFrame)
+{
+    // Значение параметра лежит во вторых 4 байтах данных (RxFrame[3])
+    g_current_read_dir = RxFrame[3];
+    xil_printf("Current read dir set to: %lu\n\r", g_current_read_dir);
+}
+
+// Команда 0x0063: Задать текущий файл
+void SetCurrentFile(u32* RxFrame)
+{
+    // RxFrame[2] содержит время UNIX (младшие байты), RxFrame[3] - расширение (мс)
+    // В зависимости от того, как вы склеиваете имя, здесь может быть адаптация.
+    // Если по протоколу RxFrame[3] - это UNIX_TIME:
+    uint32_t unix_time = RxFrame[3];
+
+    g_current_read_file = unix_time;
+
+    // Если был открыт предыдущий файл - закрываем его
+    if (g_current_read_desc != NULL) {
+        SDstopRecording(g_current_read_desc);
+        g_current_read_desc = NULL;
+    }
+
+    // Открываем новый файл для чтения
+    int res = SDstartReading(g_current_read_dir, g_current_read_file, NULL, 0, &g_current_read_desc);
+    if (res == SD_OK) {
+        xil_printf("File %lu opened successfully.\n\r", g_current_read_file);
+    } else {
+        xil_printf("Failed to open file %lu (Error: %d).\n\r", g_current_read_file, res);
+    }
+}
+
+void GetFileFragment(u32* RxFrame)
+{
+	// Смещение находится во вторых 4 байтах полезной нагрузки (RxFrame[3])
+	u32 offset = RxFrame[3];
+	uint32_t bytes_read = 0;
+	File_fragment fragment;
+
+	// Очищаем структуру нулями
+	memset(&fragment, 0, sizeof(File_fragment));
+
+	// Заполняем заголовок SonetHeader
+	fragment.sonet_header.w_0xFFFE = 0xFFFE;
+	fragment.sonet_header.data_id = ID_FILE_FRAGMENT; // 0x1236
+	// array_size = полный размер структуры минус размер самого заголовка SonetHeader
+	fragment.sonet_header.array_size = sizeof(File_fragment) - sizeof(SonetHeader);
+	fragment.sonet_header.magic_word_0xAA55 = 0xAA55;
+
+	// Заполняем метаданные фрагмента
+	fragment.file_numerical_name = g_current_read_file;
+	fragment.file_offset = offset;
+
+	// Читаем данные, если файл открыт
+	if (g_current_read_desc != NULL) {
+		int res = SDcontinueReading(g_current_read_desc,
+									(char*)fragment.data,
+									FILE_FRAGMENT_SIZE, // Всегда запрашиваем 736 байт
+									offset,
+									&bytes_read);       // Получаем реально прочитанное количество
+
+		if (res == SD_OK) {
+			fragment.fragment_size = bytes_read;
+		} else {
+			fragment.fragment_size = 0; // Ошибка чтения
+			xil_printf("Read error at offset %lu\n\r", offset);
+		}
+	} else {
+		fragment.fragment_size = 0; // Файл не открыт
+		xil_printf("Error: File is not opened for reading!\n\r");
+	}
+
+	// Отправляем фрагмент по UniCAN
+	// Функция SendFrameUnicanLong автоматически посчитает CRC и допишет в конец структуры.
+	// Поэтому передаваемый размер (len) = размер структуры МИНУС 2 байта поля crc.
+	SendFrameUnicanLong(ID_FILE_FRAGMENT, (u8*)&fragment, sizeof(File_fragment) - 2);
+
+	// xil_printf("Sent fragment: offset=%lu, size=%lu\n\r", offset, bytes_read);
+}
+
+// Команда 0x0060: Получить свободное место на eMMC
+void GetEmmcFreeSpace(void)
+{
+    uint32_t mb_free = 0;
+    if (SDgetFreeSpace(&mb_free) == SD_OK) {
+        // Отправляем ответ по CAN коротким сообщением (4 байта полезной нагрузки = uint32_t)
+        SendFrameUnicanShort(CMD_GET_EMMC_FREE_SPACE, (u8*)&mb_free, 4);
+        xil_printf("EMMC Free space: %lu MB\n\r", mb_free);
+    } else {
+        xil_printf("ERROR: Failed to get free space\n\r");
+    }
+}
+
+// Команда 0x0065: Удалить файл
+void RemoveFile(u32* RxFrame)
+{
+    // Как и в команде 0x63, ожидаем, что имя файла (unix_time) передается в RxFrame[3]
+    uint32_t filename = RxFrame[3];
+
+    // Защита: если файл, который мы хотим удалить, сейчас читается - принудительно закрываем его
+    if (g_current_read_desc != NULL && g_current_read_file == filename) {
+        SDstopRecording(g_current_read_desc);
+        g_current_read_desc = NULL;
+    }
+
+    int res = SDremove(g_current_read_dir, filename);
+    if (res == SD_OK) {
+        xil_printf("File %lu deleted successfully from dir %lu.\n\r", filename, g_current_read_dir);
+    } else {
+        xil_printf("Failed to delete file %lu (Error: %d).\n\r", filename, res);
+    }
+}
+
+// Команда 0x0066: Удалить все научные данные
+void RemoveAllSciData(void)
+{
+    // Защита: закрываем текущий открытый файл
+    if (g_current_read_desc != NULL) {
+        SDstopRecording(g_current_read_desc);
+        g_current_read_desc = NULL;
+    }
+
+    int res = SDremoveAllDirs();
+    if (res == SD_OK) {
+        xil_printf("All SCI data directories removed successfully.\n\r");
+    } else {
+        xil_printf("Failed to remove all SCI data (Error: %d).\n\r", res);
+    }
+}
+
+// Команда 0x0062: Выдача листинга каталога
+void GetListing(u32* RxFrame)
+{
+    // Имя директории (или 0 для корня) передается во вторых 4 байтах
+    uint32_t dir_name = RxFrame[3];
+    uint32_t list_size = 0;
+    FIL* desc = NULL;
+    int res;
+
+    xil_printf("Generating listing for dir: %lu... \n\r", dir_name);
+
+    // 1. Генерируем актуальный файл листинга на SD
+    if (dir_name == 0) {
+        res = SDgenerateListingRoot();
+    } else {
+        res = SDgenerateListing4dir(dir_name);
+    }
+
+    if (res != SD_OK) {
+        xil_printf("ERROR: Failed to generate listing (Code: %d)\n\r", res);
+        return;
+    }
+
+    // 2. Открываем сгенерированный файл для чтения
+    res = SDopenListing(dir_name, &list_size, &desc);
+    if (res != SD_OK) {
+        xil_printf("ERROR: Failed to open listing file (Code: %d)\n\r", res);
+        return;
+    }
+
+    // 3. Читаем записи порциями и отправляем в CAN
+    SD_ListingItem_t item;
+    uint32_t pos = 0;
+    uint32_t bytes_read = 0;
+    Listing_record record;
+
+    while (pos < list_size) {
+        res = SDcontinueReading(desc, (char*)&item, sizeof(SD_ListingItem_t), pos, &bytes_read);
+
+        if (res == SD_OK && bytes_read == sizeof(SD_ListingItem_t)) {
+            // Очищаем и заполняем структуру ответа
+            memset(&record, 0, sizeof(Listing_record));
+            record.sonet_header.w_0xFFFE = 0xFFFE;
+            record.sonet_header.data_id = CMD_GET_LISTING;
+            // Размер полезной нагрузки (без учета самого заголовка SonetHeader)
+            record.sonet_header.array_size = sizeof(Listing_record) - sizeof(SonetHeader);
+            record.sonet_header.magic_word_0xAA55 = 0xAA55;
+
+            // Перекладываем данные
+            record.file_numerical_name = item.name_val;
+            record.file_size = item.size_val;
+            record.is_last_record = 0; // Явно указываем, что это не конец списка
+
+            // Отправляем пакет. Размер = общий размер структуры МИНУС 2 байта CRC
+            SendFrameUnicanLong(CMD_GET_LISTING, (u8*)&record, sizeof(Listing_record) - 2);
+
+            pos += sizeof(SD_ListingItem_t);
+        } else {
+            break; // Выход при ошибке чтения
+        }
+    }
+
+    // 4. Закрываем файл листинга (освобождаем дескриптор)
+    SDstopRecording(desc);
+
+    // 5. Отправляем маркер конца листинга (EOF)
+    memset(&record, 0, sizeof(Listing_record));
+    record.sonet_header.w_0xFFFE = 0xFFFE;
+    record.sonet_header.data_id = CMD_GET_LISTING;
+    record.sonet_header.array_size = sizeof(Listing_record) - sizeof(SonetHeader);
+    record.sonet_header.magic_word_0xAA55 = 0xAA55;
+
+    record.file_numerical_name = 0;
+    record.file_size = 0;
+    record.is_last_record = 1; // Устанавливаем маркер окончания!
+
+    SendFrameUnicanLong(CMD_GET_LISTING, (u8*)&record, sizeof(Listing_record) - 2);
+
+    xil_printf("Listing sent successfully.\n\r");
 }
 
 void ProcessingGathering()

@@ -79,7 +79,7 @@ int SDcontinueRecording(FIL* descriptor, char* data, uint32_t num_bytes);
 int SDstopRecording(FIL* descriptor);
 
 int SDstartReading(uint32_t dir_name, uint32_t filename, char* data, uint32_t num_bytes, FIL** descriptor);
-int SDcontinueReading(FIL* descriptor, char* data, uint32_t num_bytes, uint32_t pos);
+int SDcontinueReading(FIL* descriptor, char* data, uint32_t num_bytes, uint32_t pos, uint32_t* bytes_read);
 
 int SDremove(uint32_t dir_name, uint32_t filename);
 
@@ -88,6 +88,7 @@ int SDgenerateListingRoot(void);
 int SDopenListing(uint32_t dir_name, uint32_t* size, FIL** descriptor);
 
 int SDremoveAllDirs(void);
+int SDgetFreeSpace(uint32_t* mb_free);
 
 void SDlibTest(void);
 /**
