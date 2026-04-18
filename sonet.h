@@ -30,8 +30,8 @@
 #define HICAN_SONET_ADDR	0x23
 
 
-#define N_OF_COL_FS						8
-#define N_OF_ROWS_FS					8
+#define N_OF_COL_FS						6
+#define N_OF_ROWS_FS					6
 #define N_OF_PIX_FS   					(N_OF_COL_FS*N_OF_ROWS_FS)
 
 #define N_OF_PIX_SPECTRUM				4
