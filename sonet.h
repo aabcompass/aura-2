@@ -159,12 +159,14 @@ Z_DATA_TYPE_SON_D3_V1;
 
 // Listings structures
 #define ID_DIR_LISTING 0x1237
+#pragma pack(push, 1)
 typedef struct
 {
 	SonetHeader sonet_header;    //CAN message 1
 	u32 file_numerical_name;     //CAN message 2
 	u32 file_size;               //CAN message 2
 	u16 is_last_record;          //CAN message 3 (0 - not last, 1 - last)
+	u16 reserved_pad;            //CAN message 3
 	u16 crc;                     //CAN message 3
 }
 Listing_record;
@@ -178,24 +180,25 @@ typedef struct
 	u32 file_numerical_name;   //CAN message 2
 	u32 file_offset;
 	u16 fragment_size;         //CAN message 3
-	u16 reserved[3];
+	u16 reserved[1];
 	u8 data[FILE_FRAGMENT_SIZE];
 	u16 crc;
 }
 File_fragment;
+#pragma pack(pop)
 
 // Структура данных телеметрии
-typedef struct
-{
-	SonetHeader sonet_header;   //CAN message 0 //стандартный заголовок
-	u16 counter;                //CAN message 1 // Счетчик отправленных пакетов телеметрии
-	u16 voltage_code;                           //Код напряжения питания ядра Xilinx
-	u32 seconds_from_power_on;                  //Секунд с момента последней загрузки
-	Temp_sensors temp_sensors;  //CAN message 2 // Значения с 4х датчиков температуры
-	Geospatial geospatial;      //CAN message 3-4 // latitude longitude altitude  unix_timestamp
-	u16 crc;                    //CAN message 5
-}
-Telemetry_packet;
+//typedef struct
+//{
+//	SonetHeader sonet_header;   //CAN message 0 //стандартный заголовок
+//	u16 counter;                //CAN message 1 // Счетчик отправленных пакетов телеметрии
+//	u16 voltage_code;                           //Код напряжения питания ядра Xilinx
+//	u32 seconds_from_power_on;                  //Секунд с момента последней загрузки
+//	Temp_sensors temp_sensors;  //CAN message 2 // Значения с 4х датчиков температуры
+//	Geospatial geospatial;      //CAN message 3-4 // latitude longitude altitude  unix_timestamp
+//	u16 crc;                    //CAN message 5
+//}
+//Telemetry_packet;
 
 //
 
