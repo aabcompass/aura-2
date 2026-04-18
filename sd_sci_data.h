@@ -90,5 +90,13 @@ int SDopenListing(uint32_t dir_name, uint32_t* size, FIL** descriptor);
 int SDremoveAllDirs(void);
 
 void SDlibTest(void);
-
+/**
+ * @brief Generates a test file with an increasing u32 pattern.
+ * * @param dir_name    Directory name (created if not exists)
+ * @param filename    File name
+ * @param total_bytes Total size of the file to generate
+ * @param increment   Step value for the increasing u32 pattern
+ * @return int        SD_OK (0) on success, or negative error code
+ */
+int SDcreatePatternFile(uint32_t dir_name, uint32_t filename, uint32_t total_bytes, uint32_t increment);
 #endif /* SD_SCI_DATA_H */

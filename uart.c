@@ -166,6 +166,7 @@ void ProcessUartCommands(char c)
 		// Не забудьте смонтировать диск перед проверкой, если он еще не смонтирован!
 		//Print_eMMC_Space("1:/");
 		SDlibTest();
+		SDcreatePatternFile(200, 1776438158, 1000000, 1);
 	}
 	else if(c == 'F')
 	{

@@ -540,3 +540,73 @@ void SDlibTest(void) {
     xil_printf("         TEST FINISHED\r\n");
     xil_printf("========================================\r\n\r\n");
 }
+
+int SDcreatePatternFile(uint32_t dir_name, uint32_t filename, uint32_t total_bytes, uint32_t increment) {
+    char dir_path[20];
+    char file_path[32];
+    FIL file;
+    FRESULT res;
+    UINT bw;
+
+    uint32_t current_val = 0;
+    uint32_t bytes_written = 0;
+
+    /* * Используем крошечный локальный буфер на 128 байт (32 слова),
+     * чтобы практически не расходовать ни стек, ни кучу.
+     */
+    #define CHUNK_WORDS 32
+    uint32_t buffer[CHUNK_WORDS];
+
+    /* 1. Проверяем и создаем директорию, если ее нет */
+    BuildDirPath(dir_name, dir_path);
+    if (f_stat(dir_path, NULL) == FR_NO_FILE) {
+        if (f_mkdir(dir_path) != FR_OK) return SD_ERR_FILE_SYS;
+    }
+
+    /* 2. Открываем файл (минуя наш пул дескрипторов, так как файл нужен только здесь и сейчас) */
+    BuildFilePath(dir_name, filename, file_path);
+    res = f_open(&file, file_path, FA_CREATE_ALWAYS | FA_WRITE);
+    if (res != FR_OK) return SD_ERR_FILE_SYS;
+
+    /* 3. Цикл генерации и записи паттерна */
+    while (bytes_written < total_bytes) {
+        uint32_t bytes_left = total_bytes - bytes_written;
+
+        /* Вычисляем, сколько байт запишем в этой итерации (не больше размера буфера) */
+        uint32_t bytes_to_write = (bytes_left >= (CHUNK_WORDS * 4)) ? (CHUNK_WORDS * 4) : bytes_left;
+
+        /* Вычисляем, сколько целых 32-битных слов нужно сгенерировать.
+           Даже если bytes_to_write не кратно 4 (остаток), мы генерируем полное слово,
+           а f_write просто обрежет последний байт(ы) по границе total_bytes. */
+        uint32_t words_to_generate = (bytes_to_write + 3) / 4;
+
+        /* Заполняем буфер паттерном на лету */
+        for (uint32_t i = 0; i < words_to_generate; i++) {
+            buffer[i] = current_val;
+            current_val += increment;
+        }
+
+        /* Сбрасываем порцию на SD-карту */
+        res = f_write(&file, buffer, bytes_to_write, &bw);
+        if (res != FR_OK || bw != bytes_to_write) {
+            f_close(&file);
+            return SD_ERR_IO;
+        }
+
+        bytes_written += bytes_to_write;
+    }
+
+    /* 4. Закрываем файл и обновляем глобальную статистику места */
+    f_close(&file);
+
+    if (g_space_initialized) {
+        g_free_space_bytes -= total_bytes;
+    }
+
+    /* Обновляем счетчик файлов директории, если мы в ней */
+    if (g_current_dir == dir_name) {
+        g_files_in_dir++;
+    }
+
+    return SD_OK;
+}
