@@ -57,7 +57,7 @@ typedef struct
 	u16 w_0xFFFE; //common for all arrays
 	u16 data_id; //identifies specific array
 	u16 array_size; // number of bytes in sci data
-	u16 magic_word_0xAA55; //for data searching
+	u16 packet_counter; //for data searching
 } SonetHeader;
 
 typedef struct
@@ -158,7 +158,7 @@ typedef struct
 Z_DATA_TYPE_SON_D3_V1;
 
 // Listings structures
-
+#define ID_DIR_LISTING 0x1237
 typedef struct
 {
 	SonetHeader sonet_header;    //CAN message 1

@@ -35,6 +35,8 @@ u32 current_channel = CHANNEL_RAW; //0 - raw, 1 - int
 XIntegrator integrator;
 XIntegrator_2frames integrator_2frames;
 
+static uint16_t global_packet_counter = 0;
+
 typedef enum  {IM_IDLE,
 	IM_LIVE_START,
 	IM_LIVE_CONT1,
@@ -340,7 +342,7 @@ void GetFileFragment(u32* RxFrame)
 	fragment.sonet_header.data_id = ID_FILE_FRAGMENT; // 0x1236
 	// array_size = полный размер структуры минус размер самого заголовка SonetHeader
 	fragment.sonet_header.array_size = sizeof(File_fragment) - sizeof(SonetHeader);
-	fragment.sonet_header.magic_word_0xAA55 = 0xAA55;
+	fragment.sonet_header.packet_counter = global_packet_counter++;
 
 	// Заполняем метаданные фрагмента
 	fragment.file_numerical_name = g_current_read_file;
@@ -466,10 +468,10 @@ void GetListing(u32* RxFrame)
             // Очищаем и заполняем структуру ответа
             memset(&record, 0, sizeof(Listing_record));
             record.sonet_header.w_0xFFFE = 0xFFFE;
-            record.sonet_header.data_id = CMD_GET_LISTING;
+            record.sonet_header.data_id = ID_DIR_LISTING;
             // Размер полезной нагрузки (без учета самого заголовка SonetHeader)
             record.sonet_header.array_size = sizeof(Listing_record) - sizeof(SonetHeader);
-            record.sonet_header.magic_word_0xAA55 = 0xAA55;
+            record.sonet_header.packet_counter = global_packet_counter++;
 
             // Перекладываем данные
             record.file_numerical_name = item.name_val;
@@ -477,7 +479,7 @@ void GetListing(u32* RxFrame)
             record.is_last_record = 0; // Явно указываем, что это не конец списка
 
             // Отправляем пакет. Размер = общий размер структуры МИНУС 2 байта CRC
-            SendFrameUnicanLong(CMD_GET_LISTING, (u8*)&record, sizeof(Listing_record) - 2);
+            SendFrameUnicanLong(ID_DIR_LISTING, (u8*)&record, sizeof(Listing_record) - 2);
 
             pos += sizeof(SD_ListingItem_t);
         } else {
@@ -491,15 +493,15 @@ void GetListing(u32* RxFrame)
     // 5. Отправляем маркер конца листинга (EOF)
     memset(&record, 0, sizeof(Listing_record));
     record.sonet_header.w_0xFFFE = 0xFFFE;
-    record.sonet_header.data_id = CMD_GET_LISTING;
+    record.sonet_header.data_id = ID_DIR_LISTING;
     record.sonet_header.array_size = sizeof(Listing_record) - sizeof(SonetHeader);
-    record.sonet_header.magic_word_0xAA55 = 0xAA55;
+    record.sonet_header.packet_counter = global_packet_counter++;
 
     record.file_numerical_name = 0;
     record.file_size = 0;
     record.is_last_record = 1; // Устанавливаем маркер окончания!
 
-    SendFrameUnicanLong(CMD_GET_LISTING, (u8*)&record, sizeof(Listing_record) - 2);
+    SendFrameUnicanLong(ID_DIR_LISTING, (u8*)&record, sizeof(Listing_record) - 2);
 
     xil_printf("Listing sent successfully.\n\r");
 }
