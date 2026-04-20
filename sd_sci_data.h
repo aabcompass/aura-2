@@ -100,4 +100,5 @@ void SDlibTest(void);
  * @return int        SD_OK (0) on success, or negative error code
  */
 int SDcreatePatternFile(uint32_t dir_name, uint32_t filename, uint32_t total_bytes, uint32_t increment);
+void SDprintFileSystemContents(void);
 #endif /* SD_SCI_DATA_H */

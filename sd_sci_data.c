@@ -625,3 +625,59 @@ int SDcreatePatternFile(uint32_t dir_name, uint32_t filename, uint32_t total_byt
 
     return SD_OK;
 }
+
+#include "xil_printf.h"
+
+/**
+ * @brief Выводит в консоль UART содержимое SD-карты (корень + 1 уровень вложенности)
+ */
+void SDprintFileSystemContents(void) {
+    DIR root_dir, sub_dir;
+    FILINFO fno, sub_fno;
+    FRESULT res;
+    char path_buf[64];
+
+    xil_printf("\r\n=== File System Contents (%s) ===\r\n", SD_LOGICAL_DRIVE);
+
+    // 1. Открываем корневой каталог
+    res = f_opendir(&root_dir, SD_LOGICAL_DRIVE);
+    if (res != FR_OK) {
+        xil_printf("ERROR: Failed to open root directory (Code: %d)\r\n", res);
+        return;
+    }
+
+    // 2. Читаем корень
+    while (f_readdir(&root_dir, &fno) == FR_OK && fno.fname[0] != 0) {
+        if (fno.fattrib & AM_DIR) {
+            // Это директория. Выводим её имя
+            xil_printf("[DIR]  /%s\r\n", fno.fname);
+
+            // Собираем путь к этой директории вручную (без sprintf): "1:/DIR_NAME"
+            int i = 0;
+            path_buf[i++] = '1'; path_buf[i++] = ':'; path_buf[i++] = '/';
+            for (int j = 0; fno.fname[j] != '\0'; j++) {
+                path_buf[i++] = fno.fname[j];
+            }
+            path_buf[i] = '\0';
+
+            // Открываем поддиректорию
+            if (f_opendir(&sub_dir, path_buf) == FR_OK) {
+                // Читаем файлы внутри поддиректории
+                while (f_readdir(&sub_dir, &sub_fno) == FR_OK && sub_fno.fname[0] != 0) {
+                    if (!(sub_fno.fattrib & AM_DIR)) {
+                        xil_printf("  |-- %s \t(%lu bytes)\r\n", sub_fno.fname, sub_fno.fsize);
+                    }
+                }
+                f_closedir(&sub_dir);
+            } else {
+                xil_printf("  |-- [ERROR: Cannot read dir]\r\n");
+            }
+        } else {
+            // Это файл в корневом каталоге
+            xil_printf("[FILE] /%s \t(%lu bytes)\r\n", fno.fname, fno.fsize);
+        }
+    }
+
+    f_closedir(&root_dir);
+    xil_printf("======================================\r\n\r\n");
+}

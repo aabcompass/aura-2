@@ -10,7 +10,7 @@
 #include "xbasic_types.h"
 
 
-#define VER_INFO "a10203"
+#define VER_INFO "a10301"
 
 #define USE_UART_COMMANDS	1
 #define USE_EMMC_TEST		0

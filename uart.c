@@ -268,9 +268,6 @@ void ProcessUartCommands(char c)
 			}
 		//}
 	}
-	else if(c == 'I')
-	{
-	}
 	else if(c == 'c')
 	{
 		//QspiEnterLinearMode();
@@ -323,6 +320,10 @@ void ProcessUartCommands(char c)
 		AuraDataProviderSetCAPSWPhase(current_phase);
 		//AuraDataProviderSetSyncThr(current_phase | ((current_phase+30)<<16));
 		xil_printf("current_phase=0x%02x\n\r");
+	}
+	else if(c == 'L')
+	{
+		SDprintFileSystemContents();
 	}
 }
 
