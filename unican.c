@@ -18,6 +18,7 @@ u16 chunk_counter, prev_chunk_counter;
 X-Modem CRC16 x^16+x^12+x^5+1
 */
 
+
 static const uint16_t CRC16UNICAN[256] =
 {
 	0x0000, 0x1021, 0x2042, 0x3063, 0x4084, 0x50a5, 0x60c6, 0x70e7,
@@ -82,42 +83,58 @@ int SendFrameUnicanShort(u16 id, u8* data, u16 len)
 	return SendFrameUnican(UNICAN_HEAD_IS_CMD, data_unican, len+2);
 }
 
-void SendFrameUnicanHeader(u16 id, u8* data, u16 len)
-{
-	u32 i;
-	u8 header_unican[] = {0xFE, 0xFF, 0, 0, 0, 0, 0x55, 0xAA};
-	u8 data_unican[8];
-	u16 len_p_2;
-	len_p_2 =  len + 2;
-	//sending header
-	memcpy(&header_unican[2], &id, 2);
-	memcpy(&header_unican[4], &len_p_2, 2);
-	SendFrameUnican(UNICAN_HEAD_IS_CMD, header_unican, 8);
-	for (i=0; i<24/8;i++)
-	{
-		SendFrameUnican(UNICAN_HEAD_IS_DATA, data+i*8, 8);
-	}
-}
 
-// data length MUST BE (8*i+4). Extra data will be trancated
 int SendFrameUnicanLong(u16 id, u8* data, u16 len)
 {
-	u16 crc;
-	u32 i;
-	u8 data_unican[8];
+    u16 crc;
+    u32 i;
+    u8 data_unican[8];
+    u8 header_unican[8] = {0xFE, 0xFF, 0, 0, 0, 0, 0, 0};
+    static u16 global_packet_counter = 0;
 
-	SendFrameUnicanHeader(id, data, len);
+    u16 len_p_2 = len + 2; // Общий размер: полезная нагрузка + 2 байта CRC
 
-	//sending data except last packet
-	for (i=3; i<len/8;i++)
-	{
-		SendFrameUnican(UNICAN_HEAD_IS_DATA, data+i*8, 8);
-	}
+    // 1. Формируем и отправляем заголовок
+    memcpy(&header_unican[2], &id, 2);
+    memcpy(&header_unican[4], &len_p_2, 2);
+    memcpy(&header_unican[6], &global_packet_counter, 2);
+    global_packet_counter++; // Инкремент сквозного счетчика
 
-	memcpy(data_unican, data+i*8, 4);
-	crc = unican_crc16(data, len);
-	memcpy(&data_unican[4], &crc, 2);
-	return SendFrameUnican(UNICAN_HEAD_IS_DATA, data_unican, len+2);
+    SendFrameUnican(UNICAN_HEAD_IS_DATA, header_unican, 8);
+
+    // 2. Отправляем полные 8-байтные кадры
+    u16 full_frames = len / 8;
+    for (i = 0; i < full_frames; i++) {
+        SendFrameUnican(UNICAN_HEAD_IS_DATA, data + (i * 8), 8);
+    }
+
+    // 3. Формируем последний кадр (хвост данных + CRC)
+    u16 remainder = len % 8;
+    crc = unican_crc16(data, len);
+
+    memset(data_unican, 0, 8); // Очищаем буфер от мусора
+    if (remainder > 0) {
+        // Копируем остаток данных (для нас это всегда 4 байта)
+        memcpy(data_unican, data + (full_frames * 8), remainder);
+    }
+
+    // Проверка безопасности: влезет ли CRC в текущий 8-байтный кадр
+    // (Поскольку мы выровняли структуры, remainder у нас = 4. Значит 4 <= 6)
+    if (remainder <= 6) {
+        memcpy(&data_unican[remainder], &crc, 2);
+        return SendFrameUnican(UNICAN_HEAD_IS_DATA, data_unican, remainder + 2);
+    } else {
+        // Исключительная ситуация (например remainder == 7), когда
+        // 1 байт CRC попадает в этот кадр, а 1 байт уходит в следующий.
+        // Функция корректно обработает даже кривые структуры!
+        u8* crc_ptr = (u8*)&crc;
+        data_unican[7] = crc_ptr[0];
+        SendFrameUnican(UNICAN_HEAD_IS_DATA, data_unican, 8);
+
+        memset(data_unican, 0, 8);
+        data_unican[0] = crc_ptr[1];
+        return SendFrameUnican(UNICAN_HEAD_IS_DATA, data_unican, 1);
+    }
 }
 
 void ProcessUNICANFrame(u8* RxFrame)

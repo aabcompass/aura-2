@@ -35,7 +35,7 @@ u32 current_channel = CHANNEL_RAW; //0 - raw, 1 - int
 XIntegrator integrator;
 XIntegrator_2frames integrator_2frames;
 
-static uint16_t global_packet_counter = 0;
+
 
 typedef enum  {IM_IDLE,
 	IM_LIVE_START,
@@ -329,50 +329,49 @@ void SetCurrentFile(u32* RxFrame)
 
 void GetFileFragment(u32* RxFrame)
 {
-	// Смещение находится во вторых 4 байтах полезной нагрузки (RxFrame[3])
-	u32 offset = RxFrame[3];
-	uint32_t bytes_read = 0;
-	File_fragment fragment;
+    u32 offset = RxFrame[3];
+    uint32_t bytes_read = 0;
+    File_fragment fragment;
 
-	// Очищаем структуру нулями
-	memset(&fragment, 0, sizeof(File_fragment));
+    // Очищаем структуру нулями
+    memset(&fragment, 0, sizeof(File_fragment));
 
-	// Заполняем заголовок SonetHeader
-	fragment.sonet_header.w_0xFFFE = 0xFFFE;
-	fragment.sonet_header.data_id = ID_FILE_FRAGMENT; // 0x1236
-	// array_size = полный размер структуры минус размер самого заголовка SonetHeader
-	fragment.sonet_header.array_size = sizeof(File_fragment) - sizeof(SonetHeader);
-	fragment.sonet_header.packet_counter = global_packet_counter++;
+    // Заполняем метаданные фрагмента
+    fragment.file_numerical_name = g_current_read_file;
+    fragment.file_offset = offset;
 
-	// Заполняем метаданные фрагмента
-	fragment.file_numerical_name = g_current_read_file;
-	fragment.file_offset = offset;
+    // Читаем данные
+    if (g_current_read_desc != NULL) {
+        int res = SDcontinueReading(g_current_read_desc,
+                                    (char*)fragment.data,
+                                    FILE_FRAGMENT_SIZE,
+                                    offset,
+                                    &bytes_read);
 
-	// Читаем данные, если файл открыт
-	if (g_current_read_desc != NULL) {
-		int res = SDcontinueReading(g_current_read_desc,
-									(char*)fragment.data,
-									FILE_FRAGMENT_SIZE, // Всегда запрашиваем 736 байт
-									offset,
-									&bytes_read);       // Получаем реально прочитанное количество
+        if (res == SD_OK) {
+            fragment.fragment_size = bytes_read;
+        } else {
+            fragment.fragment_size = 0;
+        }
+    }
 
-		if (res == SD_OK) {
-			fragment.fragment_size = bytes_read;
-		} else {
-			fragment.fragment_size = 0; // Ошибка чтения
-			xil_printf("Read error at offset %lu\n\r", offset);
-		}
-	} else {
-		fragment.fragment_size = 0; // Файл не открыт
-		xil_printf("Error: File is not opened for reading!\n\r");
-	}
+    // Логика маркера EOF: если прочитали меньше максимума - это конец
+    if (bytes_read < FILE_FRAGMENT_SIZE) {
+        fragment.is_last_record = 1; // Последний кусок (или пустой хвост)
+    } else {
+        fragment.is_last_record = 0; // Есть еще данные
+    }
 
-	// Отправляем фрагмент по UniCAN
-	// Функция SendFrameUnicanLong автоматически посчитает CRC и допишет в конец структуры.
-	// Поэтому передаваемый размер (len) = размер структуры МИНУС 2 байта поля crc.
-	SendFrameUnicanLong(ID_FILE_FRAGMENT, (u8*)&fragment, sizeof(File_fragment) - 2);
+    // Считаем РЕАЛЬНЫЙ размер: 12 байт заголовка структуры + прочитанные байты
+    u32 payload_len = 12 + bytes_read;
 
-	// xil_printf("Sent fragment: offset=%lu, size=%lu\n\r", offset, bytes_read);
+    // Округляем размер вверх до кратного 4 (добавляя от 0 до 3 байт)
+    if (payload_len % 4 != 0) {
+        payload_len += 4 - (payload_len % 4);
+    }
+
+    // Отправляем ровно тот кусок, который нужен
+    SendFrameUnicanLong(ID_FILE_FRAGMENT, (u8*)&fragment, payload_len);
 }
 
 // Команда 0x0060: Получить свободное место на eMMC
@@ -467,11 +466,6 @@ void GetListing(u32* RxFrame)
         if (res == SD_OK && bytes_read == sizeof(SD_ListingItem_t)) {
             // Очищаем и заполняем структуру ответа
             memset(&record, 0, sizeof(Listing_record));
-            record.sonet_header.w_0xFFFE = 0xFFFE;
-            record.sonet_header.data_id = ID_DIR_LISTING;
-            // Размер полезной нагрузки (без учета самого заголовка SonetHeader)
-            record.sonet_header.array_size = sizeof(Listing_record) - sizeof(SonetHeader);
-            record.sonet_header.packet_counter = global_packet_counter++;
 
             // Перекладываем данные
             record.file_numerical_name = item.name_val;
@@ -479,7 +473,7 @@ void GetListing(u32* RxFrame)
             record.is_last_record = 0; // Явно указываем, что это не конец списка
 
             // Отправляем пакет. Размер = общий размер структуры МИНУС 2 байта CRC
-            SendFrameUnicanLong(ID_DIR_LISTING, (u8*)&record, sizeof(Listing_record) - 2);
+            SendFrameUnicanLong(ID_DIR_LISTING, (u8*)&record, sizeof(Listing_record));
 
             pos += sizeof(SD_ListingItem_t);
         } else {
@@ -492,16 +486,12 @@ void GetListing(u32* RxFrame)
 
     // 5. Отправляем маркер конца листинга (EOF)
     memset(&record, 0, sizeof(Listing_record));
-    record.sonet_header.w_0xFFFE = 0xFFFE;
-    record.sonet_header.data_id = ID_DIR_LISTING;
-    record.sonet_header.array_size = sizeof(Listing_record) - sizeof(SonetHeader);
-    record.sonet_header.packet_counter = global_packet_counter++;
 
     record.file_numerical_name = 0;
     record.file_size = 0;
     record.is_last_record = 1; // Устанавливаем маркер окончания!
 
-    SendFrameUnicanLong(ID_DIR_LISTING, (u8*)&record, sizeof(Listing_record) - 2);
+    SendFrameUnicanLong(ID_DIR_LISTING, (u8*)&record, sizeof(Listing_record));
 
     xil_printf("Listing sent successfully.\n\r");
 }
