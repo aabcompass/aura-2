@@ -188,6 +188,7 @@ void ProcessUNICANFrame(u8* RxFrame)
 					case CMD_GET_FILE_FRAGMENT:   GetFileFragment((u32*)RxFrame); break; // 0x64
 					case CMD_RM_FILE:             RemoveFile((u32*)RxFrame); break; // 0x65
 					case CMD_RM_ALL_SCI:          RemoveAllSciData(); break; // 0x66
+					case CMD_CREATE_TEST_FILE:    CreateTestFile((u32*)RxFrame); break; // 0x67
 
 					case CMD_BOOT_INIT_STRUCT: BootInitializeStruct(); break; //0xD100000000000000
 					case CMD_BOOT_SET_BOOT_ADDR: BootSetBootBinAddr((u32*)RxFrame); break; //0xD200000000008000

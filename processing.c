@@ -496,6 +496,30 @@ void GetListing(u32* RxFrame)
     xil_printf("Listing sent successfully.\n\r");
 }
 
+// Команда 0x0067: Создать тестовый паттерн-файл
+void CreateTestFile(u32* RxFrame)
+{
+    // Размер файла передается в качестве аргумента во вторых 4 байтах
+    uint32_t file_size = RxFrame[3];
+
+    // Имя файла берем из текущего аппаратного времени
+    uint32_t unix_time = AXI_TIME_REG_GetTimeSec();
+
+    xil_printf("\n\r[*] CAN Command: Create Test File...\n\r");
+    xil_printf("    Dir:  %lu\n\r", g_current_read_dir);
+    xil_printf("    Name: %lu\n\r", unix_time);
+    xil_printf("    Size: %lu bytes\n\r", file_size);
+
+    // Вызываем функцию создания файла (шаг инкремента паттерна = 1)
+    int res = SDcreatePatternFile(g_current_read_dir, unix_time, file_size, 1);
+
+    if (res == SD_OK) {
+        xil_printf("[+] Test file created successfully!\n\r");
+    } else {
+        xil_printf("[-] ERROR: Failed to create test file (Code: %d).\n\r", res);
+    }
+}
+
 void ProcessingGathering()
 {
 /*	int i,j;

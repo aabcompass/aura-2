@@ -247,6 +247,7 @@ Z_File_fragment;
 #define CMD_GET_FILE_FRAGMENT	0x64
 #define CMD_RM_FILE				0x65
 #define CMD_RM_ALL_SCI			0x66
+#define CMD_CREATE_TEST_FILE    0x67
 
 
 #define CMD_CH_DIR				0x80
