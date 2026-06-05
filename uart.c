@@ -72,7 +72,7 @@ void ProcessUartCommands(char c)
 	else if(c == 'R')
 	{
 		print("Readout from FIFO...\n\r");
-		Receive((u32*)&sonet_frame_raw.frames[0].pixels_fs[0]);
+		ReceiveSpecifiedAmount((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT, N_OF_FRAMES_D3_V0);
 	}
 	else if(c == 'P')
 	{
@@ -211,6 +211,12 @@ void ProcessUartCommands(char c)
 		//PcapDumpRegisters();
 		//f_getcwd(buff, len)
 	}
+	else if(c == 'a')
+	{
+		AuraDataProviderSetNFrames(N_OF_FRAMES_D3_V0*N_DEFAULT_INTEGRATION);
+		AuraDataProviderStart();
+		xil_printf("occupancy=%d\n\r", GetOccupancy(CHANNEL_INT));
+	}
 	else if(c == 'S')
 	{
 		SmStart();
@@ -306,6 +312,10 @@ void ProcessUartCommands(char c)
 		dac_data[3] = (1<<12)-1;
 		WriteToMCP4728(dac_data);
 		xil_printf("dac_data written\n\r");
+	}
+	else if(c == 'D')
+	{
+		PrintSonetFrames(CHANNEL_INT);
 	}
 	else if(c == '+')
 	{

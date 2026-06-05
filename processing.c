@@ -62,6 +62,8 @@ typedef enum  {GATH_IDLE,
 u32 stop_flag = 0;
 u32 sm_counter = 0;
 
+u32 n_of_frames_gather; //at the moment max 1424=16*89 frames
+
 void SendVersion2CAN()
 {
 	char ver_info[] = VER_INFO;
@@ -115,7 +117,7 @@ void ProcessingMonitor()
 		case IM_IDLE:
 			break;
 		case IM_LIVE_START:
-			print("Gathering...\n\r");
+			print("Monitoring...\n\r");
 			if(current_channel == CHANNEL_RAW)
 				AuraDataProviderSetNFrames(N_OF_FRAMES_D1_V0*integration_2frames);
 			else if(current_channel == CHANNEL_INT)
@@ -181,6 +183,152 @@ void ProcessingMonitor()
 			}
 			break;
 	}
+}
+
+void Set_n_of_frames_gather(u32 num)
+{
+	n_of_frames_gather = num;
+}
+
+void ProcessingGathering()
+{
+	int i,j;
+	switch(gathering_state)
+	{
+		case GATH_IDLE:
+			break;
+		case GATH_START:
+			print("Gathering...\n\r");
+			if(current_channel == CHANNEL_RAW)
+				AuraDataProviderSetNFrames(n_of_frames_gather*integration_2frames);
+			else if(current_channel == CHANNEL_INT)
+				AuraDataProviderSetNFrames(n_of_frames_gather*integration);
+			gathering_state = GATH_CONT1;
+			break;
+		case GATH_CONT1:
+			print("s");
+			AuraDataProviderStart();
+			gathering_state = GATH_CONT2;
+			break;
+		case GATH_CONT2:
+			if(AuraDataProviderIsReady()) {
+				print(".");
+				gathering_state = GATH_CONT3;
+			}
+			break;
+		case GATH_CONT3:
+			//if(IsLast_c()) {
+				print("Readout from FIFO...\n\r");
+				if(current_channel == CHANNEL_RAW)
+					Receive((u32*)&sonet_frame_raw.frames[0].pixels_fs[0], CHANNEL_RAW);
+				else if(current_channel == CHANNEL_INT)
+					Receive((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT);
+				gathering_state = GATH_CONT4;
+			//}
+			break;
+		case GATH_CONT4:
+   			//if(IsLast_c())
+   			//{
+   				print("Filling the packet with art. data\n\r");
+   	//			for(i=0;i<N_OF_FRAMES_D3_V0;i++) {
+   	//				for(j=0;j<N_OF_PIX_FS;j++) {
+   	//					sonet_frame_int.frames[i].pixels_fs[j] = j;
+   	//				}
+   	//				for(j=0;j<N_OF_PIX_SPECTRUM;j++) {
+   	//					sonet_frame_int.frames[i].pixels_spectrum[j] = j;
+   	//				}
+   	//				for(j=0;j<N_OF_PIX_LIMB;j++) {
+   	//					sonet_frame_int.frames[i].pixels_limb[j] = j;
+   	//				}
+   	//			}
+   				if(current_channel == CHANNEL_RAW)
+   					SendFrameUnicanLong(CMD_ID_D1, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
+   				else if(current_channel == CHANNEL_INT)
+   					SendFrameUnicanLong(CMD_ID_D3, &sonet_frame_int, sizeof(DATA_TYPE_SON_D3_V0));
+   				print("Frame UNICAN array sent\n\r");
+   				gathering_state = GATH_CONT5;
+   			//}
+			break;
+		case GATH_CONT5:
+			if(sm_counter++ == 300000) {
+				gathering_state = GATH_START;
+				sm_counter = 0;
+			}
+			if(sm_counter%30000 == 0) {
+				print("%");
+			}
+			if(stop_flag == 1) {
+				stop_flag = 0;
+				sm_counter = 0;
+				gathering_state = GATH_IDLE;
+			}
+			break;
+	}
+}
+
+void PrintSonetFrames(u32 channel)
+{
+    int frame, row, col;
+
+    if (channel == CHANNEL_RAW) {
+        xil_printf("=== SONET FRAME RAW (D1) ===\r\n");
+        xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_raw.ts.unix_time, sonet_frame_raw.ts.n_gtu);
+        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_raw.trig_type, sonet_frame_raw.hv1, sonet_frame_raw.hv2, sonet_frame_raw.hv3);
+
+        for (frame = 0; frame < N_OF_FRAMES_D1_V0; frame++) {
+            xil_printf("\r\n--- Frame %d ---\r\n", frame);
+
+            xil_printf("pixels_fs:\r\n");
+            for (row = 0; row < N_OF_ROWS_FS; row++) {
+                for (col = 0; col < N_OF_COL_FS; col++) {
+                    xil_printf("%04x\t", sonet_frame_raw.frames[frame].pixels_fs[row * N_OF_COL_FS + col]);
+                }
+                xil_printf("\r\n");
+            }
+
+            xil_printf("\r\npixels_limb:\t");
+            for (col = 0; col < N_OF_PIX_LIMB; col++) {
+                xil_printf("%04x\t", sonet_frame_raw.frames[frame].pixels_limb[col]);
+            }
+
+            xil_printf("\r\npixels_spectrum:\t");
+            for (col = 0; col < N_OF_PIX_SPECTRUM; col++) {
+                xil_printf("%04x\t", sonet_frame_raw.frames[frame].pixels_spectrum[col]);
+            }
+            xil_printf("\r\n");
+        }
+    }
+    else if (channel == CHANNEL_INT) {
+        xil_printf("=== SONET FRAME INT (D3) ===\r\n");
+        xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_int.ts.unix_time, sonet_frame_int.ts.n_gtu);
+        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_int.trig_type, sonet_frame_int.hv1, sonet_frame_int.hv2, sonet_frame_int.hv3);
+
+        for (frame = 0; frame < N_OF_FRAMES_D3_V0; frame++) {
+            xil_printf("\r\n--- Frame %d ---\r\n", frame);
+
+            xil_printf("pixels_fs:\r\n");
+            for (row = 0; row < N_OF_ROWS_FS; row++) {
+                for (col = 0; col < N_OF_COL_FS; col++) {
+                    // Используем %08x, так как здесь данные типа u32
+                    xil_printf("%07x\t", sonet_frame_int.frames[frame].pixels_fs[row * N_OF_COL_FS + col]);
+                }
+                xil_printf("\r\n");
+            }
+
+            xil_printf("\r\npixels_limb:\t");
+            for (col = 0; col < N_OF_PIX_LIMB; col++) {
+                xil_printf("%07x\t", sonet_frame_int.frames[frame].pixels_limb[col]);
+            }
+
+            xil_printf("\r\npixels_spectrum:\t");
+            for (col = 0; col < N_OF_PIX_SPECTRUM; col++) {
+                xil_printf("%07x\t", sonet_frame_int.frames[frame].pixels_spectrum[col]);
+            }
+            xil_printf("\r\n");
+        }
+    } else {
+        xil_printf("ERROR: Unknown channel parameter.\r\n");
+    }
 }
 
 void SetIntegration(u32* p)
@@ -518,76 +666,4 @@ void CreateTestFile(u32* RxFrame)
     } else {
         xil_printf("[-] ERROR: Failed to create test file (Code: %d).\n\r", res);
     }
-}
-
-void ProcessingGathering()
-{
-/*	int i,j;
-	switch(gathering_state)
-	{
-		case GATH_IDLE:
-			break;
-		case GATH_START:
-			print("Setting n_frames...\n\r");
-			AuraDataProviderSetNFrames(n_of_frames_gathering*integration);
-			gathering_state = GATH_CONT1;
-			break;
-		case IM_LIVE_CONT1:
-			print("s");
-			AuraDataProviderStart();
-			gathering_state = IM_LIVE_CONT2;
-			break;
-		case IM_LIVE_CONT2:
-			if(AuraDataProviderIsReady()) {
-				print(".");
-				gathering_state = IM_LIVE_CONT3;
-			}
-			break;
-		case IM_LIVE_CONT3:
-			//if(IsLast_c()) {
-				print("Readout from FIFO...\n\r");
-
-				Receive((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT);
-				gathering_state = IM_LIVE_CONT4;
-			//}
-			break;
-		case IM_LIVE_CONT4:
-   			//if(IsLast_c())
-   			//{
-   				print("Filling the packet with art. data\n\r");
-   	//			for(i=0;i<N_OF_FRAMES_D3_V0;i++) {
-   	//				for(j=0;j<N_OF_PIX_FS;j++) {
-   	//					sonet_frame_int.frames[i].pixels_fs[j] = j;
-   	//				}
-   	//				for(j=0;j<N_OF_PIX_SPECTRUM;j++) {
-   	//					sonet_frame_int.frames[i].pixels_spectrum[j] = j;
-   	//				}
-   	//				for(j=0;j<N_OF_PIX_LIMB;j++) {
-   	//					sonet_frame_int.frames[i].pixels_limb[j] = j;
-   	//				}
-   	//			}
-   				if(current_channel == CHANNEL_RAW)
-   					SendFrameUnicanLong(CMD_ID_D1, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
-   				else if(current_channel == CHANNEL_INT)
-   					SendFrameUnicanLong(CMD_ID_D3, &sonet_frame_int, sizeof(DATA_TYPE_SON_D3_V0));
-   				print("Frame UNICAN array sent\n\r");
-   				gathering_state = IM_LIVE_CONT5;
-   			//}
-			break;
-		case IM_LIVE_CONT5:
-			if(sm_counter++ == 300000) {
-				gathering_state = IM_LIVE_START;
-				sm_counter = 0;
-			}
-			if(sm_counter%30000 == 0) {
-				print("%");
-			}
-			if(stop_flag == 1) {
-				stop_flag = 0;
-				sm_counter = 0;
-				gathering_state = IM_IDLE;
-			}
-			break;
-	}
-*/
 }

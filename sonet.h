@@ -40,7 +40,7 @@
 #define N_OF_PIX_TOTAL					(N_OF_PIX_FS + N_OF_PIX_SPECTRUM + N_OF_PIX_LIMB)
 
 #define N_OF_FRAMES_D1_V0 				25
-#define N_OF_FRAMES_D3_V0 				25
+#define N_OF_FRAMES_D3_V0 				16
 
 #define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
 

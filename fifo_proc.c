@@ -88,6 +88,44 @@ int Receive(u32* DestinationAddr, int channel_num) //channel_num: 0 - raw, 1 - i
 	else if(channel_num == CHANNEL_INT)
 		InstancePtr = &FifoInstance_int;
 
+	xil_printf("Receiving from channel %d...", channel_num);
+
+	while(XLlFifo_iRxOccupancy(InstancePtr)) {
+		/* Read Receive Length */
+		print("XLlFifo_iRxGetLen...\n\r");
+		ReceiveLength = (XLlFifo_iRxGetLen(InstancePtr))/WORD_SIZE;
+		xil_printf("ReceiveLength=%d\n\r", ReceiveLength);
+		print(".");
+
+		for (i=0; i < ReceiveLength; i++) {
+			RxWord = XLlFifo_RxGetWord(InstancePtr);
+			*(DestinationAddr+(j++)) = RxWord;
+		}
+	}
+
+	Status = XLlFifo_IsRxDone(InstancePtr);
+	if(Status != TRUE){
+		xil_printf("Failing in receive complete ... \r\n");
+		return XST_FAILURE;
+	}
+
+	return XST_SUCCESS;
+}
+
+int ReceiveSpecifiedAmount(u32* DestinationAddr, int channel_num, int n_frames) //channel_num: 0 - raw, 1 - integrating
+{
+
+	int i,j=0, n_received=0;
+	int Status;
+	u32 RxWord;
+	static u32 ReceiveLength;
+	XLlFifo* InstancePtr;
+
+	if(channel_num == CHANNEL_RAW)
+		InstancePtr = &FifoInstance_raw;
+	else if(channel_num == CHANNEL_INT)
+		InstancePtr = &FifoInstance_int;
+
 	print("Receiving");
 
 	while(XLlFifo_iRxOccupancy(InstancePtr)) {
@@ -100,6 +138,9 @@ int Receive(u32* DestinationAddr, int channel_num) //channel_num: 0 - raw, 1 - i
 			RxWord = XLlFifo_RxGetWord(InstancePtr);
 			*(DestinationAddr+(j++)) = RxWord;
 		}
+		n_received++;
+		if(n_received >= n_frames)
+			break;
 	}
 
 	Status = XLlFifo_IsRxDone(InstancePtr);
