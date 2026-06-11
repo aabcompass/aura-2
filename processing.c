@@ -19,8 +19,8 @@
 #include "axi_time_register.h"
 #include "sd_sci_data.h"
 
-DATA_TYPE_SON_D1_V0 sonet_frame_raw;
-DATA_TYPE_SON_D3_V0 sonet_frame_int;
+Z_DATA_TYPE_SON_D1_V0 sonet_frame_raw;
+Z_DATA_TYPE_SON_D3_V0 sonet_frame_int;
 
 u8 flash_update[FLASH_UPDATE_ARRAY_SIZE_BYTES];
 
@@ -35,6 +35,7 @@ u32 current_channel = CHANNEL_RAW; //0 - raw, 1 - int
 XIntegrator integrator;
 XIntegrator_2frames integrator_2frames;
 
+FIL * pFile;
 
 
 typedef enum  {IM_IDLE,
@@ -63,6 +64,14 @@ u32 stop_flag = 0;
 u32 sm_counter = 0;
 
 u32 n_of_frames_gather = N_OF_FRAMES_D3_V0; //at the moment max 1424=16*89 frames
+
+void StructuresInit()
+{
+	sonet_frame_int.sh.w_0xFFFE = 0xABCD;
+	sonet_frame_int.sh.data_id = 0x1240;
+	sonet_frame_int.sh.packet_counter = 0;
+	sonet_frame_int.sh.array_size = sizeof(DATA_TYPE_SON_D3_V0);
+}
 
 void SendVersion2CAN()
 {
@@ -138,11 +147,13 @@ void ProcessingMonitor()
 		case IM_LIVE_CONT3:
 			print("Readout from FIFO...\n\r");
 			if(current_channel == CHANNEL_RAW)
-				ReceiveSpecifiedAmount((u32*)&sonet_frame_raw.frames[0].pixels_fs[0], CHANNEL_RAW, n_of_frames_gather);
+				ReceiveSpecifiedAmount((u32*)&sonet_frame_raw.payload.frames[0].pixels_fs[0], CHANNEL_RAW, n_of_frames_gather);
 			else if(current_channel == CHANNEL_INT)
-				ReceiveSpecifiedAmount((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT, n_of_frames_gather);
+				ReceiveSpecifiedAmount((u32*)&sonet_frame_int.payload.frames[0].pixels_fs[0], CHANNEL_INT, n_of_frames_gather);
 			monitoring_state = IM_LIVE_CONT5;
 			PrintSonetFrames(CHANNEL_INT, n_of_frames_gather);
+			SDstartRecording(integration, AXI_TIME_REG_GetTimeSec(), (char*)&sonet_frame_int, sizeof(sonet_frame_int), &pFile);
+			SDstopRecording(pFile);
 			break;
 		case IM_LIVE_CONT4:
    			//if(IsLast_c())
@@ -219,9 +230,9 @@ void ProcessingGathering()
 			//if(IsLast_c()) {
 				print("Readout from FIFO...\n\r");
 				if(current_channel == CHANNEL_RAW)
-					Receive((u32*)&sonet_frame_raw.frames[0].pixels_fs[0], CHANNEL_RAW);
+					Receive((u32*)&sonet_frame_raw.payload.frames[0].pixels_fs[0], CHANNEL_RAW);
 				else if(current_channel == CHANNEL_INT)
-					Receive((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT);
+					Receive((u32*)&sonet_frame_int.payload.frames[0].pixels_fs[0], CHANNEL_INT);
 				gathering_state = GATH_CONT4;
 			//}
 				PrintSonetFrames(CHANNEL_INT, 1);
@@ -272,8 +283,8 @@ void PrintSonetFrames(u32 channel, u32 n_frames)
 
     if (channel == CHANNEL_RAW) {
         xil_printf("=== SONET FRAME RAW (D1) ===\r\n");
-        xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_raw.ts.unix_time, sonet_frame_raw.ts.n_gtu);
-        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_raw.trig_type, sonet_frame_raw.hv1, sonet_frame_raw.hv2, sonet_frame_raw.hv3);
+        xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_raw.payload.ts.unix_time, sonet_frame_raw.payload.ts.n_gtu);
+        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_raw.payload.trig_type, sonet_frame_raw.payload.hv1, sonet_frame_raw.payload.hv2, sonet_frame_raw.payload.hv3);
 
         for (frame = 0; frame < n_frames && frame < N_OF_FRAMES_D1_V0; frame++) {
             xil_printf("\r\n--- Frame %d ---\r\n", frame);
@@ -281,27 +292,27 @@ void PrintSonetFrames(u32 channel, u32 n_frames)
             xil_printf("pixels_fs:\r\n");
             for (row = 0; row < N_OF_ROWS_FS; row++) {
                 for (col = 0; col < N_OF_COL_FS; col++) {
-                    xil_printf("%04x\t", sonet_frame_raw.frames[frame].pixels_fs[row * N_OF_COL_FS + col]);
+                    xil_printf("%04x\t", sonet_frame_raw.payload.frames[frame].pixels_fs[row * N_OF_COL_FS + col]);
                 }
                 xil_printf("\r\n");
             }
 
             xil_printf("\r\npixels_limb:\t");
             for (col = 0; col < N_OF_PIX_LIMB; col++) {
-                xil_printf("%04x\t", sonet_frame_raw.frames[frame].pixels_limb[col]);
+                xil_printf("%04x\t", sonet_frame_raw.payload.frames[frame].pixels_limb[col]);
             }
 
             xil_printf("\r\npixels_spectrum:\t");
             for (col = 0; col < N_OF_PIX_SPECTRUM; col++) {
-                xil_printf("%04x\t", sonet_frame_raw.frames[frame].pixels_spectrum[col]);
+                xil_printf("%04x\t", sonet_frame_raw.payload.frames[frame].pixels_spectrum[col]);
             }
             xil_printf("\r\n");
         }
     }
     else if (channel == CHANNEL_INT) {
         xil_printf("=== SONET FRAME INT (D3) ===\r\n");
-        xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_int.ts.unix_time, sonet_frame_int.ts.n_gtu);
-        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_int.trig_type, sonet_frame_int.hv1, sonet_frame_int.hv2, sonet_frame_int.hv3);
+        xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_int.payload.ts.unix_time, sonet_frame_int.payload.ts.n_gtu);
+        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_int.payload.trig_type, sonet_frame_int.payload.hv1, sonet_frame_int.payload.hv2, sonet_frame_int.payload.hv3);
 
         for (frame = 0; frame < n_frames && frame < N_OF_FRAMES_D3_V0; frame++) {
             xil_printf("\r\n--- Frame %d ---\r\n", frame);
@@ -310,19 +321,19 @@ void PrintSonetFrames(u32 channel, u32 n_frames)
             for (row = 0; row < N_OF_ROWS_FS; row++) {
                 for (col = 0; col < N_OF_COL_FS; col++) {
                     // Используем %08x, так как здесь данные типа u32
-                    xil_printf("%07x\t", sonet_frame_int.frames[frame].pixels_fs[row * N_OF_COL_FS + col]);
+                    xil_printf("%07x\t", sonet_frame_int.payload.frames[frame].pixels_fs[row * N_OF_COL_FS + col]);
                 }
                 xil_printf("\r\n");
             }
 
             xil_printf("\r\npixels_limb:\t");
             for (col = 0; col < N_OF_PIX_LIMB; col++) {
-                xil_printf("%07x\t", sonet_frame_int.frames[frame].pixels_limb[col]);
+                xil_printf("%07x\t", sonet_frame_int.payload.frames[frame].pixels_limb[col]);
             }
 
             xil_printf("\r\npixels_spectrum:\t");
             for (col = 0; col < N_OF_PIX_SPECTRUM; col++) {
-                xil_printf("%07x\t", sonet_frame_int.frames[frame].pixels_spectrum[col]);
+                xil_printf("%07x\t", sonet_frame_int.payload.frames[frame].pixels_spectrum[col]);
             }
             xil_printf("\r\n");
         }
@@ -337,6 +348,7 @@ void SetIntegration(u32* p)
 	XIntegrator_Set_N_ADDS(&integrator, integration);
 	xil_printf("Integration set to %d\n\r", integration);
 }
+
 
 void SetIntegration_2frames(u32* p)
 {
@@ -424,12 +436,12 @@ void FillFrame()
 	//sonet_frame.sh.data_id = CANBUS_DATA_ID;
 	//sonet_frame.sh.array_size = sizeof(DATA_TYPE_SON_L1_V0);
 	//sonet_frame.sh.magic_word = 0xAA55;
-	sonet_frame_raw.hv1 = 1;
-	sonet_frame_raw.hv2 = 2;
-	sonet_frame_raw.hv3 = 3;
-	sonet_frame_raw.trig_type = 7;
-	sonet_frame_raw.ts.unix_time = 1741071797;
-	sonet_frame_raw.ts.n_gtu = 123456;
+	sonet_frame_raw.payload.hv1 = 1;
+	sonet_frame_raw.payload.hv2 = 2;
+	sonet_frame_raw.payload.hv3 = 3;
+	sonet_frame_raw.payload.trig_type = 7;
+	sonet_frame_raw.payload.ts.unix_time = 1741071797;
+	sonet_frame_raw.payload.ts.n_gtu = 123456;
 }
 
 void decode_can_time(u32 *can_data)
