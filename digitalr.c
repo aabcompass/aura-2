@@ -47,19 +47,20 @@ u16 ReadFromTempSensor(u8 addr)
 	s8 d0;
 	u32 N;
 	s16 code, T;
-	print("0x51: ");
+	//print("0x51: ");
 	data[0] = 0x51;
 	N=XIic_Send(XPAR_AXI_IIC_B_BASEADDR, addr, data, 1, XIIC_STOP);
-	xil_printf("Sent %d bytes\n\r", N);
+	//xil_printf("Sent %d bytes\n\r", N);
+	if(N==0) return 0;
 	data[0] = 0xAA;
 
 	usleep(100000);  // Подождать 100 мс
 
-	print("0xAA: ");
+	//print("0xAA: ");
 	XIic_Send(XPAR_AXI_IIC_B_BASEADDR, addr, data, 1, XIIC_REPEATED_START);
-	xil_printf("Sent %d bytes\n\r", N);
+	xil_printf("Addr 0x%02x: Sent %d bytes, " , addr, N);
 	N=XIic_Recv(XPAR_AXI_IIC_B_BASEADDR, addr, data, 2, XIIC_STOP);
-	xil_printf("Received %d bytes: %02x %02x\n\r", N, data[0], data[1]);
+	xil_printf("Received %d bytes: %02x %02x,  ", N, data[0], data[1]);
 	d0 = data[0];
 	code = d0*256+data[1];
 	T=code/326;

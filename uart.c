@@ -77,7 +77,7 @@ void ProcessUartCommands(char c)
 	else if(c == 'P')
 	{
 		//print_fs(&sonet_frame_raw.frames[0].pixels_fs[0]);
-		AuraDataProviderEnPerlier(1);
+		AuraDataProviderEnPerlier(3);
 	}
 	else if(c == 'p')
 	{
@@ -219,6 +219,7 @@ void ProcessUartCommands(char c)
 	}
 	else if(c == 'S')
 	{
+		Set_n_of_frames_gather(1);
 		SmStart();
 	}
 	else if(c == 'Q')
@@ -287,8 +288,8 @@ void ProcessUartCommands(char c)
 	{
 		for(i=0;i<127;i++)
 		{
+			//xil_printf("addr=0x%02x: \n\r", i);
 			T=ReadFromTempSensor(i);
-			xil_printf("addr=0x%02x, T=%d", i, T);
 		}
 
 		//ReadFromTempSensor(0x49);
@@ -306,16 +307,18 @@ void ProcessUartCommands(char c)
 	else if(c == 'd')
 	{
 		u16 dac_data[4];
-		dac_data[0] = (1<<12)-1;
-		dac_data[1] = (1<<11)-1;
-		dac_data[2] = (1<<10)-1;
-		dac_data[3] = (1<<12)-1;
+		param+=100;
+		xil_printf("offset=%d", param);
+		dac_data[0] = param;
+		dac_data[1] = param;
+		dac_data[2] = param;
+		dac_data[3] = param;
 		WriteToMCP4728(dac_data);
 		xil_printf("dac_data written\n\r");
 	}
 	else if(c == 'D')
 	{
-		PrintSonetFrames(CHANNEL_INT);
+		PrintSonetFrames(CHANNEL_INT, N_OF_ROWS_FS);
 	}
 	else if(c == '+')
 	{

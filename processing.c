@@ -62,7 +62,7 @@ typedef enum  {GATH_IDLE,
 u32 stop_flag = 0;
 u32 sm_counter = 0;
 
-u32 n_of_frames_gather; //at the moment max 1424=16*89 frames
+u32 n_of_frames_gather = N_OF_FRAMES_D3_V0; //at the moment max 1424=16*89 frames
 
 void SendVersion2CAN()
 {
@@ -117,15 +117,15 @@ void ProcessingMonitor()
 		case IM_IDLE:
 			break;
 		case IM_LIVE_START:
-			print("Monitoring...\n\r");
+			//print("Monitoring...\n\r");
 			if(current_channel == CHANNEL_RAW)
-				AuraDataProviderSetNFrames(N_OF_FRAMES_D1_V0*integration_2frames);
+				AuraDataProviderSetNFrames(n_of_frames_gather*integration_2frames);
 			else if(current_channel == CHANNEL_INT)
-				AuraDataProviderSetNFrames(N_OF_FRAMES_D3_V0*integration);
+				AuraDataProviderSetNFrames(n_of_frames_gather*integration);//N_OF_FRAMES_D3_V0
 			monitoring_state = IM_LIVE_CONT1;
 			break;
 		case IM_LIVE_CONT1:
-			print("s");
+			//print("s");
 			AuraDataProviderStart();
 			monitoring_state = IM_LIVE_CONT2;
 			break;
@@ -136,14 +136,13 @@ void ProcessingMonitor()
 			}
 			break;
 		case IM_LIVE_CONT3:
-			//if(IsLast_c()) {
-				print("Readout from FIFO...\n\r");
-				if(current_channel == CHANNEL_RAW)
-					Receive((u32*)&sonet_frame_raw.frames[0].pixels_fs[0], CHANNEL_RAW);
-				else if(current_channel == CHANNEL_INT)
-					Receive((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT);
-				monitoring_state = IM_LIVE_CONT4;
-			//}
+			print("Readout from FIFO...\n\r");
+			if(current_channel == CHANNEL_RAW)
+				ReceiveSpecifiedAmount((u32*)&sonet_frame_raw.frames[0].pixels_fs[0], CHANNEL_RAW, n_of_frames_gather);
+			else if(current_channel == CHANNEL_INT)
+				ReceiveSpecifiedAmount((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT, n_of_frames_gather);
+			monitoring_state = IM_LIVE_CONT5;
+			PrintSonetFrames(CHANNEL_INT, n_of_frames_gather);
 			break;
 		case IM_LIVE_CONT4:
    			//if(IsLast_c())
@@ -169,11 +168,11 @@ void ProcessingMonitor()
    			//}
 			break;
 		case IM_LIVE_CONT5:
-			if(sm_counter++ == 300000) {
+			if(sm_counter++ == 3000000) {
 				monitoring_state = IM_LIVE_START;
 				sm_counter = 0;
 			}
-			if(sm_counter%30000 == 0) {
+			if(sm_counter%100000 == 0) {
 				print("%");
 			}
 			if(stop_flag == 1) {
@@ -225,6 +224,7 @@ void ProcessingGathering()
 					Receive((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT);
 				gathering_state = GATH_CONT4;
 			//}
+				PrintSonetFrames(CHANNEL_INT, 1);
 			break;
 		case GATH_CONT4:
    			//if(IsLast_c())
@@ -250,7 +250,7 @@ void ProcessingGathering()
    			//}
 			break;
 		case GATH_CONT5:
-			if(sm_counter++ == 300000) {
+			if(sm_counter++ == 1200000) {
 				gathering_state = GATH_START;
 				sm_counter = 0;
 			}
@@ -266,7 +266,7 @@ void ProcessingGathering()
 	}
 }
 
-void PrintSonetFrames(u32 channel)
+void PrintSonetFrames(u32 channel, u32 n_frames)
 {
     int frame, row, col;
 
@@ -275,7 +275,7 @@ void PrintSonetFrames(u32 channel)
         xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_raw.ts.unix_time, sonet_frame_raw.ts.n_gtu);
         xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_raw.trig_type, sonet_frame_raw.hv1, sonet_frame_raw.hv2, sonet_frame_raw.hv3);
 
-        for (frame = 0; frame < N_OF_FRAMES_D1_V0; frame++) {
+        for (frame = 0; frame < n_frames && frame < N_OF_FRAMES_D1_V0; frame++) {
             xil_printf("\r\n--- Frame %d ---\r\n", frame);
 
             xil_printf("pixels_fs:\r\n");
@@ -303,7 +303,7 @@ void PrintSonetFrames(u32 channel)
         xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_int.ts.unix_time, sonet_frame_int.ts.n_gtu);
         xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_int.trig_type, sonet_frame_int.hv1, sonet_frame_int.hv2, sonet_frame_int.hv3);
 
-        for (frame = 0; frame < N_OF_FRAMES_D3_V0; frame++) {
+        for (frame = 0; frame < n_frames && frame < N_OF_FRAMES_D3_V0; frame++) {
             xil_printf("\r\n--- Frame %d ---\r\n", frame);
 
             xil_printf("pixels_fs:\r\n");
