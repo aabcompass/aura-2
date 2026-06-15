@@ -67,10 +67,8 @@ u32 n_of_frames_gather = N_OF_FRAMES_D3_V0; //at the moment max 1424=16*89 frame
 
 void StructuresInit()
 {
-	sonet_frame_int.sh.w_0xFFFE = 0xABCD;
-	sonet_frame_int.sh.data_id = 0x1240;
-	sonet_frame_int.sh.packet_counter = 0;
-	sonet_frame_int.sh.array_size = sizeof(DATA_TYPE_SON_D3_V0);
+	sonet_frame_int.fh.w_0xABCD = 0xABCD;
+	sonet_frame_int.fh.data_id = 0x1240;
 }
 
 void SendVersion2CAN()

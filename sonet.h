@@ -44,13 +44,19 @@
 
 #define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
 
-#define N_OF_TEMP_SENSORS				4
+#define N_OF_TEMP_SENSORS				8
 
 #define CHANNEL_RAW		0
 #define CHANNEL_INT		1
 
 #define N_DEFAULT_INTEGRATION			65536
 #define N_DEFAULT_INTEGRATION_2FRAMES	1
+
+typedef struct
+{
+	u16 w_0xABCD; //common for all arrays
+	u16 data_id; //identifies specific file
+} FileHeader;
 
 typedef struct
 {
@@ -92,7 +98,7 @@ typedef struct
 
 typedef struct
 {
-	u16 temp_sensor[N_OF_TEMP_SENSORS];
+	u8 temp_sensor[N_OF_TEMP_SENSORS];
 } Temp_sensors;
 
 typedef struct
@@ -118,6 +124,7 @@ typedef struct
 	u8 hv2;
 	u8 hv3;
 	Temp_sensors temp_sensors;
+	u32 k_integration;
 	Sonet_sensors_AURA_1_int frames[N_OF_FRAMES_D3_V0];
 } DATA_TYPE_SON_D3_V0;
 
@@ -145,7 +152,7 @@ Z_DATA_TYPE_SON_D1_V0;
 
 typedef struct
 {
-	SonetHeader sh;
+	FileHeader fh;
 	DATA_TYPE_SON_D3_V0 payload;
 }
 Z_DATA_TYPE_SON_D3_V0;
