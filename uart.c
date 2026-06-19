@@ -205,9 +205,10 @@ void ProcessUartCommands(char c)
 	{
 		xil_printf("GetSMStatus()=%d\n\r", GetSMStatus());
 		xil_printf("GetGpio1PPS()=%d\n\r", GetGpio1PPS());
-		xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V0));
-		xil_printf("sizeof(Z_DATA_TYPE_SON_D3_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D3_V0));
+		//xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V1)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V1));
+		xil_printf("sizeof(Z_DATA_TYPE_SON_D3_V1)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D3_V1));
 		xil_printf("UNIXTIME: %d\n\r", AXI_TIME_REG_GetTimeSec());
+		xil_printf("UNIXTIME us: %d\n\r", AXI_TIME_REG_GetTimeUsec());
 		//PcapDumpRegisters();
 		//f_getcwd(buff, len)
 	}

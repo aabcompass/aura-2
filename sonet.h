@@ -40,7 +40,7 @@
 #define N_OF_PIX_TOTAL					(N_OF_PIX_FS + N_OF_PIX_SPECTRUM + N_OF_PIX_LIMB)
 
 #define N_OF_FRAMES_D1_V0 				25
-#define N_OF_FRAMES_D3_V0 				16
+#define N_OF_FRAMES_D3_V0 				80
 
 #define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
 
@@ -133,12 +133,12 @@ typedef struct
 	// Unix timestamp
 	TimeStamp_dual ts;
 	// Flags
-	uint64_t trig_type;
+	uint32_t trig_type;
 	Geospatial geospatial;
-	u8 hv1_ph;
-	u8 hv2_sp;
-	u8 hv3_limb;
-	u8 status_word;
+	u16 hv1_ph;
+	u16 hv2_sp;
+	u16 hv3_limb;
+	u16 status_word;
 	Temp_sensors temp_sensors;
 	Sonet_sensors_AURA_1_int frames[N_OF_FRAMES_D3_V0];
 } DATA_TYPE_SON_D3_V1;
@@ -159,7 +159,7 @@ Z_DATA_TYPE_SON_D3_V0;
 
 typedef struct
 {
-	SonetHeader sh;
+	FileHeader fh;
 	DATA_TYPE_SON_D3_V1 payload;
 }
 Z_DATA_TYPE_SON_D3_V1;
@@ -271,8 +271,8 @@ Z_File_fragment;
 #define CMD_QSPI_GLOBAL_OFFSET	0xF2 /*set global offset 00F2 0x0000 <offset> 0x0000 divided by 65536*/
 
 
-#define CMD_SET_UNIXTIME		0xF6
-#define CMD_GET_UNIXTIME		0xF7
+//#define CMD_SET_UNIXTIME		0xF6
+//#define CMD_GET_UNIXTIME		0xF7
 
 //#define CANBUS_DATA_ID			0x00F0
 #define CANBUS_DATA_DIRECT_FLASH_UPDATE		0x00F0 /*0xFFFE 0x00F0 0x0802 <counter>*/

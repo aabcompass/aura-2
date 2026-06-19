@@ -13,6 +13,7 @@
 #include "axi_aura_data_provider.h"
 #include "axi_time_register.h"
 #include "sonet.h"
+#include "sd_sci_data.h"
 
 //#include "xiicps.h"
 
@@ -130,8 +131,7 @@ void main(void)
 	BootMarkElfStarted(!no_bitstream);
 
 	CanPsConfig();
-	MountFS_ab("1:/");
-	FillFrame();
+	MountFS_ab(SD_LOGICAL_DRIVE);
 	gpio_1pps_init();
 
 	u16 dac_data[4];

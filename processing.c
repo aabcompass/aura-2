@@ -20,7 +20,7 @@
 #include "sd_sci_data.h"
 
 Z_DATA_TYPE_SON_D1_V0 sonet_frame_raw;
-Z_DATA_TYPE_SON_D3_V0 sonet_frame_int;
+Z_DATA_TYPE_SON_D3_V1 sonet_frame_int;
 
 u8 flash_update[FLASH_UPDATE_ARRAY_SIZE_BYTES];
 
@@ -36,6 +36,8 @@ XIntegrator integrator;
 XIntegrator_2frames integrator_2frames;
 
 FIL * pFile;
+
+u16 dac_data[3];
 
 
 typedef enum  {IM_IDLE,
@@ -127,8 +129,12 @@ void ProcessingMonitor()
 			//print("Monitoring...\n\r");
 			if(current_channel == CHANNEL_RAW)
 				AuraDataProviderSetNFrames(n_of_frames_gather*integration_2frames);
-			else if(current_channel == CHANNEL_INT)
+			else if(current_channel == CHANNEL_INT) {
 				AuraDataProviderSetNFrames(n_of_frames_gather*integration);//N_OF_FRAMES_D3_V0
+				sonet_frame_int.payload.ts.unix_time = AXI_TIME_REG_GetTimeSec();
+				sonet_frame_int.payload.ts.n_gtu = AXI_TIME_REG_GetTimeUsec();
+				memcpy(&sonet_frame_int.payload.hv1_ph, dac_data, 6);
+			}
 			monitoring_state = IM_LIVE_CONT1;
 			break;
 		case IM_LIVE_CONT1:
@@ -310,7 +316,7 @@ void PrintSonetFrames(u32 channel, u32 n_frames)
     else if (channel == CHANNEL_INT) {
         xil_printf("=== SONET FRAME INT (D3) ===\r\n");
         xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_int.payload.ts.unix_time, sonet_frame_int.payload.ts.n_gtu);
-        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_int.payload.trig_type, sonet_frame_int.payload.hv1, sonet_frame_int.payload.hv2, sonet_frame_int.payload.hv3);
+        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_int.payload.trig_type, sonet_frame_int.payload.hv1_ph, sonet_frame_int.payload.hv2_sp, sonet_frame_int.payload.hv3_limb);
 
         for (frame = 0; frame < n_frames && frame < N_OF_FRAMES_D3_V0; frame++) {
             xil_printf("\r\n--- Frame %d ---\r\n", frame);
@@ -357,12 +363,18 @@ void SetIntegration_2frames(u32* p)
 
 void WriteToMCP4728_ab(u16* p)
 {
-	u16 * dac_data;
-	dac_data = &p[5];
+	//u16 * dac_data;
+	//dac_data = &p[5];
 	//dac_data[0] = (1<<12)-1;
 	//dac_data[1] = (1<<11)-1;
 	//dac_data[2] = (1<<10)-1;
 	//dac_data[3] = (1<<12)-1;
+	dac_data[0] = p[5] & 0xFFF;
+	dac_data[1] = p[6] & 0xFFF;
+	dac_data[2] = p[7] & 0xFFF;
+	xil_printf("dac_data[0]=%d\n\r", dac_data[0]);
+	xil_printf("dac_data[1]=%d\n\r", dac_data[1]);
+	xil_printf("dac_data[2]=%d\n\r", dac_data[2]);
 	WriteToMCP4728(dac_data);
 }
 
@@ -425,21 +437,6 @@ void InitIntegrator_2frames()
 	XIntegrator_2frames_Set_N_ADDS(&integrator_2frames, N_DEFAULT_INTEGRATION_2FRAMES);
 	XIntegrator_2frames_EnableAutoRestart(&integrator_2frames);
 	XIntegrator_2frames_Start(&integrator_2frames);
-}
-
-void FillFrame()
-{
-	int i,j;
-	//sonet_frame.sh.w_0xFFFE = 0xFFFE;
-	//sonet_frame.sh.data_id = CANBUS_DATA_ID;
-	//sonet_frame.sh.array_size = sizeof(DATA_TYPE_SON_L1_V0);
-	//sonet_frame.sh.magic_word = 0xAA55;
-	sonet_frame_raw.payload.hv1 = 1;
-	sonet_frame_raw.payload.hv2 = 2;
-	sonet_frame_raw.payload.hv3 = 3;
-	sonet_frame_raw.payload.trig_type = 7;
-	sonet_frame_raw.payload.ts.unix_time = 1741071797;
-	sonet_frame_raw.payload.ts.n_gtu = 123456;
 }
 
 void decode_can_time(u32 *can_data)

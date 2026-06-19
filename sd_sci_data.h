@@ -62,7 +62,7 @@
 #define SD_ERR_NO_DESC          -6  /* No free FIL descriptors in memory pool */
 #define SD_ERR_INVALID_PARAM    -7  /* Null pointer or invalid argument */
 
-#define SD_LOGICAL_DRIVE        "1:/"
+#define SD_LOGICAL_DRIVE        "0:/"
 #define MAX_FILES_PER_DIR       65530
 #define MAX_OPEN_FILES          5
 
