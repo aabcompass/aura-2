@@ -136,18 +136,29 @@ static void UpdateFileCount(uint32_t dir_name, const char* dir_path) {
 /* --- Public API Implementation --- */
 
 int SDstartRecording(uint32_t dir_name, uint32_t filename, char* data, uint32_t num_bytes, FIL** descriptor) {
-    if (!descriptor) return SD_ERR_INVALID_PARAM;
+	FRESULT ret;
+
+	if (!descriptor) return SD_ERR_INVALID_PARAM;
     *descriptor = NULL;
 
     int space_stat = CheckFreeSpace(num_bytes);
-    if (space_stat != SD_OK) return space_stat;
+    if (space_stat != SD_OK)
+    {
+    	xil_printf("space_stat=%d\n\r");
+    	return space_stat;
+    }
 
     char dir_path[20];
     BuildDirPath(dir_name, dir_path);
 
     /* Create dir if not exists */
     if (f_stat(dir_path, NULL) == FR_NO_FILE) {
-        if (f_mkdir(dir_path) != FR_OK) return SD_ERR_FILE_SYS;
+    	ret = f_mkdir(dir_path);
+    	if(ret)
+    	{
+        	xil_printf("f_mkdir returns %d\n\r", ret);
+    		return SD_ERR_FILE_SYS;
+        }
     }
 
     if (g_current_dir != dir_name) {
@@ -161,8 +172,10 @@ int SDstartRecording(uint32_t dir_name, uint32_t filename, char* data, uint32_t 
     char file_path[32];
     BuildFilePath(dir_name, filename, file_path);
 
-    if (f_open(file, file_path, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
-        FreeDescriptor(file);
+    ret = f_open(file, file_path, FA_CREATE_ALWAYS | FA_WRITE);
+    if (ret != FR_OK) {
+        xil_printf("fopen returns %d\n\r", ret);
+    	FreeDescriptor(file);
         return SD_ERR_FILE_SYS;
     }
 

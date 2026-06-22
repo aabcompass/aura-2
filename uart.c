@@ -16,6 +16,7 @@
 #include "fsbl.h"
 #include "ff.h"
 #include "axi_time_register.h"
+#include "sd_sci_data.h"
 
 #define BIG_ARRAY_SIZE	(8192/16)
 extern DATA_TYPE_SON_D1_V0 sonet_frame_raw;
@@ -103,12 +104,12 @@ void ProcessUartCommands(char c)
 		FRESULT fr;
 		FIL fil;
 		UINT bw;
-		fr = f_mount(&fs, "1:/", 1);
+		fr = f_mount(&fs, SD_LOGICAL_DRIVE, 1);
 		if (fr != FR_OK) {
 			xil_printf("Error: failed with error code %d\n", fr);
 			// ... handle error ...
 		} else {
-			xil_printf("Successfully mounted the drive 1:/\n");
+			xil_printf("Successfully mounted the drive\n");
 		}
 	}
 	else if(c == 'M')
@@ -119,7 +120,7 @@ void ProcessUartCommands(char c)
 		UINT bw;
 
 
-		fr = f_mkfs("1:/", FS_FAT32, work, sizeof(work));
+		fr = f_mkfs(SD_LOGICAL_DRIVE, FS_FAT32, work, sizeof(work));
 		if (fr != FR_OK) {
 			xil_printf("Error: failed with error code %d\n", fr);
 			// ... handle error ...
@@ -127,35 +128,35 @@ void ProcessUartCommands(char c)
 			xil_printf("Successfully formatted the drive\n");
 		}
 	}
-	else if(c == 'f')
-	{
-		FRESULT fr;
-		FIL fil;
-		UINT bw;
-		/* Create a file as new */
-		fr = f_open(&fil, "1:/hello.txt", FA_CREATE_ALWAYS | FA_WRITE);
-		if (fr != FR_OK) {
-			xil_printf("Error: failed with error code %d\n", fr);
-			// ... handle error ...
-		} else {
-			xil_printf("Successfully opened 0:\n");
-		}
-
-	    /* Write a message */
-	    f_write(&fil, "Hello, World!\r\n", 15, &bw);
-		if (fr != FR_OK) {
-			xil_printf("Error: failed with error code %d\n", fr);
-			// ... handle error ...
-		} else {
-			xil_printf("Successfully written 0:\n");
-		}
-
-	    /* Close the file */
-	    f_close(&fil);
-
-	    /* Unregister work area */
-	    f_unmount("1:");
-	}
+//	else if(c == 'f')
+//	{
+//		FRESULT fr;
+//		FIL fil;
+//		UINT bw;
+//		/* Create a file as new */
+//		fr = f_open(&fil, "1:/hello.txt", FA_CREATE_ALWAYS | FA_WRITE);
+//		if (fr != FR_OK) {
+//			xil_printf("Error: failed with error code %d\n", fr);
+//			// ... handle error ...
+//		} else {
+//			xil_printf("Successfully opened 0:\n");
+//		}
+//
+//	    /* Write a message */
+//	    f_write(&fil, "Hello, World!\r\n", 15, &bw);
+//		if (fr != FR_OK) {
+//			xil_printf("Error: failed with error code %d\n", fr);
+//			// ... handle error ...
+//		} else {
+//			xil_printf("Successfully written 0:\n");
+//		}
+//
+//	    /* Close the file */
+//	    f_close(&fil);
+//
+//	    /* Unregister work area */
+//	    f_unmount("1:");
+//	}
 	else if(c == 'E')
 	{
 	    // 1:/ - это ваш eMMC или SD диск, который вы уже используете
