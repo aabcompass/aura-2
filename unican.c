@@ -18,6 +18,8 @@ u16 chunk_counter, prev_chunk_counter;
 X-Modem CRC16 x^16+x^12+x^5+1
 */
 
+static int current_if_id = 0;
+
 
 static const uint16_t CRC16UNICAN[256] =
 {
@@ -72,7 +74,7 @@ uint16_t unican_crc16(uint8_t *buf, uint16_t len)
 int SendFrameUnican(u32 is_data, u8* data, u16 len)
 {
 	u32 header = (is_data<<BIT_UNICAN_HEAD_IS_DATA) | (CANBUS_SONET_ADDR << BIT_UNICAN_HEAD_SENDER) | CANBUS_BCK_ADDR;
-	return SendFrame(header, data, len);
+	return SendFrame(header, data, len, current_if_id);
 }
 
 int SendFrameUnicanShort(u16 id, u8* data, u16 len)
@@ -137,13 +139,14 @@ int SendFrameUnicanLong(u16 id, u8* data, u16 len)
     }
 }
 
-void ProcessUNICANFrame(u8* RxFrame)
+void ProcessUNICANFrame(u8* RxFrame, int if_id) //if_id - which interface has provided this data
 {
 	u16 rcpt_data[3] = {0, 0, 0};
 	u32 i;
 	u16 crc,crc_rcv;
 	u32 id_reg;
 	id_reg = *(u32*)RxFrame;
+	current_if_id = if_id;
 	//xil_printf("id_reg=0x%08x\n\r", id_reg);
 	if(long_message_type == NONE)
 	{

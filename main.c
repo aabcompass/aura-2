@@ -14,6 +14,7 @@
 #include "axi_time_register.h"
 #include "sonet.h"
 #include "sd_sci_data.h"
+#include "canbus.h"
 
 //#include "xiicps.h"
 
@@ -164,8 +165,14 @@ void main(void)
 		}
 #endif
 		ProcessingMonitor();
-		if(!IsCanEmpty())
-			RecvFrame();
+		if(!IsCanEmpty(CAN_BUS_AURA_INTERFACE_0)) {
+			print("CAN_BUS_AURA_INTERFACE_0\n\r");
+			RecvFrame(CAN_BUS_AURA_INTERFACE_0);
+		}
+		if(!IsCanEmpty(CAN_BUS_AURA_INTERFACE_1)) {
+			print("CAN_BUS_AURA_INTERFACE_1\n\r");
+			RecvFrame(CAN_BUS_AURA_INTERFACE_1);
+		}
 	}
 
 	//xil_printf("sizeof(sonet_frame)=%d \r\n", sizeof(sonet_frame));
