@@ -33,7 +33,7 @@
  * is 24 MHz.
  */
 
-#define CAN_250K
+#define CAN_1M
 
 #ifdef CAN_250K
 
@@ -205,9 +205,9 @@ int RecvFrame(int if_id)
 	 */
 	Status = XCanPs_Recv(CanInstPtr+if_id, RxFrame);
 	if (Status == XST_SUCCESS) {
-		xil_printf("if: %d\n\r", if_id);
-		for(i=0;i<4;i++)
-			xil_printf("%d. %08x\n\r", i, RxFrame[i]);
+		//xil_printf("if: %d\n\r", if_id);
+		//for(i=0;i<4;i++)
+		//	xil_printf("%d. %08x\n\r", i, RxFrame[i]);
 	}
 #ifdef PROTOCOL_UNICAN
 	ProcessUNICANFrame((u8*)RxFrame, if_id);

@@ -166,11 +166,9 @@ void main(void)
 #endif
 		ProcessingMonitor();
 		if(!IsCanEmpty(CAN_BUS_AURA_INTERFACE_0)) {
-			print("CAN_BUS_AURA_INTERFACE_0\n\r");
 			RecvFrame(CAN_BUS_AURA_INTERFACE_0);
 		}
 		if(!IsCanEmpty(CAN_BUS_AURA_INTERFACE_1)) {
-			print("CAN_BUS_AURA_INTERFACE_1\n\r");
 			RecvFrame(CAN_BUS_AURA_INTERFACE_1);
 		}
 	}
