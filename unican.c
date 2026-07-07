@@ -184,6 +184,11 @@ void ProcessUNICANFrame(u8* RxFrame, int if_id) //if_id - which interface has pr
 					case CMD_SET_PHASE: AuraDataProviderSetCAPSWPhaseP((u32*)RxFrame); break;
 					case CMD_PELTIER_CTRL: EnPerlier((u32*)RxFrame); break;
 
+					case CMD_SET_LATITUDE: SetLatitude((u32*)RxFrame); break; // 0x50
+					case CMD_SET_LONGITUDE: SetLongitude((u32*)RxFrame); break; // 0x51
+					case CMD_SET_ALTITUDE: SetAltitude((u32*)RxFrame); break; // 0x52
+					case CMD_SET_GEO_TIME: SetGeoTime((u32*)RxFrame); break; // 0x53
+
 					case CMD_GET_EMMC_FREE_SPACE: GetEmmcFreeSpace(); break; // 0x60
 					case CMD_SET_CURRENT_DIR:     SetCurrentDir((u32*)RxFrame); break; // 0x61
 					case CMD_GET_LISTING:         GetListing((u32*)RxFrame); break; // 0x62

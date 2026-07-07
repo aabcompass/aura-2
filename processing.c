@@ -22,6 +22,8 @@
 Z_DATA_TYPE_SON_D1_V0 sonet_frame_raw;
 Z_DATA_TYPE_SON_D3_V1 sonet_frame_int;
 
+Geospatial geospatial;
+
 u8 flash_update[FLASH_UPDATE_ARRAY_SIZE_BYTES];
 
 u32 flash_address_fw_write_offset = 0;
@@ -66,6 +68,34 @@ u32 stop_flag = 0;
 u32 sm_counter = 0;
 
 u32 n_of_frames_gather = N_OF_FRAMES_D3_V0; //at the moment max 1424=16*89 frames
+
+// Команда 0x50: Прием широты
+void SetLatitude(u32* RxFrame)
+{
+    geospatial.latitude = RxFrame[3];
+    //xil_printf("Latitude set to: %lu\n\r", geospatial.latitude);
+}
+
+// Команда 0x51: Прием долготы
+void SetLongitude(u32* RxFrame)
+{
+    geospatial.longitude = RxFrame[3];
+    //xil_printf("Longitude set to: %lu\n\r", geospatial.longitude);
+}
+
+// Команда 0x52: Прием высоты
+void SetAltitude(u32* RxFrame)
+{
+    geospatial.altitude = RxFrame[3];
+    //xil_printf("Altitude set to: %lu\n\r", geospatial.altitude);
+}
+
+// Команда 0x53: Прием времени геопозиции
+void SetGeoTime(u32* RxFrame)
+{
+    geospatial.unix_timestamp = RxFrame[3];
+    //xil_printf("Geo time set to: %lu\n\r", geospatial.unix_timestamp);
+}
 
 void StructuresInit()
 {
@@ -134,6 +164,7 @@ void ProcessingMonitor()
 				sonet_frame_int.payload.ts.unix_time = AXI_TIME_REG_GetTimeSec();
 				sonet_frame_int.payload.ts.n_gtu = AXI_TIME_REG_GetTimeUsec();
 				memcpy(&sonet_frame_int.payload.hv1_ph, dac_data, 6);
+				memcpy(&sonet_frame_int.payload.geospatial, &geospatial, sizeof(geospatial));
 			}
 			monitoring_state = IM_LIVE_CONT1;
 			break;

@@ -10,7 +10,7 @@
 #include "xbasic_types.h"
 
 
-#define VER_INFO "a20102"
+#define VER_INFO "a20201"
 
 #define USE_UART_COMMANDS	1
 #define USE_EMMC_TEST		0
@@ -246,6 +246,11 @@ Z_File_fragment;
 #define CMD_SET_PHASE			0x36 /*0x0036 0x0000  <channel  32bit>  */
 
 #define CMD_PELTIER_CTRL		0x40 /*0x4000  0x0000  0x0000  0x0001 */
+
+#define CMD_SET_LATITUDE		0x50
+#define CMD_SET_LONGITUDE		0x51
+#define CMD_SET_ALTITUDE		0x52
+#define CMD_SET_GEO_TIME		0x53
 
 #define CMD_GET_EMMC_FREE_SPACE	0x60
 #define CMD_SET_CURRENT_DIR		0x61
