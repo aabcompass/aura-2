@@ -1,0 +1,6323 @@
+==================================================
+Файл: axi_aura_data_provider.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+
+#include "xparameters.h"
+#include "axi_aura_data_provider.h"
+#include "sonet.h"
+
+
+
+void AuraDataProviderInit()
+{
+	print("AuraDataProviderInit\n\r");
+	AuraDataProviderSetGTULenInCLK(99);
+	AuraDataProviderSetSyncInCLK(49); //not needed
+	AuraDataProviderSetNFrames(1);
+	AuraDataProviderSetCAPSWPhase(7);
+	AuraDataProviderSetGenMode(0);
+	AuraDataProviderSetSyncThr(0x003F0021);
+	//AuraDataProviderSetContMode(1);
+}
+
+void print_fs(u16* data)
+{
+	int row, col, i=0, frame;
+	for(frame=0; frame<N_OF_FRAMES_D1_V0; frame++) {
+		print("------------------------------------------\r\n");
+		for(row = 0; row < N_OF_ROWS_FS; row++) {
+			for(col = 0; col < N_OF_COL_FS; col++) {
+				xil_printf("%04x\t", *(data+(i++)));
+			}
+			print("\r\n");
+		}
+		print("\r\n");
+
+		for(col = 0; col < N_OF_PIX_LIMB; col++) {
+			xil_printf("%04x\t", *(data+(i++)));
+		}
+		print("\r\n");
+
+		for(col = 0; col < N_OF_PIX_SPECTRUM; col++) {
+			xil_printf("%04x\t", *(data+(i++)));
+		}
+		print("\r\n");
+	}
+}
+
+void AuraDataProviderSetSyncThrP(u32* p)
+{
+	u32 thr = p[3];
+	AuraDataProviderSetSyncThr(thr);
+	xil_printf("thr(0x%08x) set to 0x%04x and 0x%04x\n\r", thr, thr>>16, (thr & 0x0000FFFF));
+}
+
+void AuraDataProviderSetCAPSWPhaseP(u32* p)
+{
+	u32 phase = p[3];
+	AuraDataProviderSetCAPSWPhase(phase);
+	xil_printf("phase=%d\n\r", phase);
+}
+
+
+
+==================================================
+Файл: axi_time_register.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "axi_time_register.h"
+#include "xil_printf.h"
+
+/**
+ * @brief Runs a self-test on the axi_time_register device.
+ *
+ * This test writes a value to the writable registers, reads it back, and
+ * verifies the data. It also exercises the increment command.
+ *
+ * @return
+ *    - XST_SUCCESS if the test has completed successfully.
+ *    - XST_FAILURE if the test has failed.
+ */
+int AXI_TIME_REG_SelfTest(void)
+{
+    u32 reg_value;
+    const u32 test_value_sec = 12345678;
+
+    xil_printf("--- Running Selftest for axi_time_register at 0x%08X ---\r\n", AXI_TIME_REG_BASEADDR);
+
+    // 1. Disable all automatic increments to ensure a stable state for the test
+    xil_printf("1. Disabling all increments...\r\n");
+    AXI_TIME_REG_SetControl(0);
+    reg_value = AXI_TIME_REG_GetControl();
+    if (reg_value != 0)
+    {
+        xil_printf("   ERROR: Control register readback failed. Expected 0, got %d\r\n", reg_value);
+        return XST_FAILURE;
+    }
+
+    // 2. Test TIME_SEC register write and read
+    xil_printf("2. Testing TIME_SEC register...\r\n");
+    AXI_TIME_REG_SetTimeSec(test_value_sec);
+    reg_value = AXI_TIME_REG_GetTimeSec();
+    if (reg_value != test_value_sec)
+    {
+        xil_printf("   ERROR: TIME_SEC register R/W failed. Wrote %d, read %d\r\n", test_value_sec, reg_value);
+        return XST_FAILURE;
+    }
+    xil_printf("   Success. TIME_SEC = %d\r\n", reg_value);
+
+    // 3. Test INC_SEC_CMD command
+    xil_printf("3. Testing INC_SEC_CMD...\r\n");
+    AXI_TIME_REG_CmdIncrementSec();
+    reg_value = AXI_TIME_REG_GetTimeSec();
+    if (reg_value != (test_value_sec + 1))
+    {
+        xil_printf("   ERROR: INC_SEC_CMD failed. Expected %d, got %d\r\n", (test_value_sec + 1), reg_value);
+        return XST_FAILURE;
+    }
+    xil_printf("   Success. TIME_SEC incremented to %d\r\n", reg_value);
+
+    // 4. Test Control register bits
+    xil_printf("4. Testing CONTROL register bits...\r\n");
+    AXI_TIME_REG_EnableExtIncrement();
+    reg_value = AXI_TIME_REG_GetControl();
+    if ((reg_value & AXI_TIME_REG_CONTROL_EN_EXT_INC_MASK) == 0)
+    {
+         xil_printf("   ERROR: Failed to set EN_EXT_INC bit.\r\n");
+         return XST_FAILURE;
+    }
+    AXI_TIME_REG_EnableIntIncrement();
+    reg_value = AXI_TIME_REG_GetControl();
+    if ((reg_value & AXI_TIME_REG_CONTROL_EN_INT_INC_MASK) == 0)
+    {
+         xil_printf("   ERROR: Failed to set EN_INT_INC bit.\r\n");
+         return XST_FAILURE;
+    }
+    AXI_TIME_REG_DisableExtIncrement();
+    reg_value = AXI_TIME_REG_GetControl();
+    if ((reg_value & AXI_TIME_REG_CONTROL_EN_EXT_INC_MASK) != 0)
+    {
+         xil_printf("   ERROR: Failed to clear EN_EXT_INC bit.\r\n");
+         return XST_FAILURE;
+    }
+    AXI_TIME_REG_DisableIntIncrement();
+    reg_value = AXI_TIME_REG_GetControl();
+    if ((reg_value & AXI_TIME_REG_CONTROL_EN_INT_INC_MASK) != 0)
+    {
+         xil_printf("   ERROR: Failed to clear EN_INT_INC bit.\r\n");
+         return XST_FAILURE;
+    }
+    xil_printf("   Success. Control bits can be set and cleared.\r\n");
+
+
+    xil_printf("--- Selftest PASSED ---\r\n");
+    return XST_SUCCESS;
+}
+
+
+
+==================================================
+Файл: boot_control.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "../../fsbl_no_ddr/src/flash_map.h"
+#include "xqspips_flash_polled_example.h"
+#include "sonet.h"
+
+Boot_struct boot_struct;
+
+void BootWriteStruct()
+{
+	boot_struct.n_modifications++;
+	FlashErase_ab(ADDR_FLASH_BOOT_STRUCT, SECTOR_SIZE, 0);
+	FlashWrite_ab(ADDR_FLASH_BOOT_STRUCT, (char*)&boot_struct, sizeof(boot_struct));
+}
+
+void BootReadStruct()
+{
+	FlashRead_ab(ADDR_FLASH_BOOT_STRUCT, (char*)&boot_struct, sizeof(boot_struct));
+}
+
+void BootInitializeStruct()
+{
+	memset(&boot_struct, 0, sizeof(Boot_struct));
+	boot_struct.magic_word_0x11223344 = 0x11223344;
+	BootWriteStruct();
+	SendFrameUnicanShort(CMD_BOOT_INIT_STRUCT, 0, 0);
+}
+
+void BootMarkElfStarted(uint32_t is_bitstream_loaded)
+{
+	BootReadStruct();
+	boot_struct.bitstream_loaded = is_bitstream_loaded;
+	if(is_bitstream_loaded)
+		boot_struct.bitstream_n_boots++;
+	boot_struct.main_prog_n_boots++;
+	//boot_struct.fsbl_started++;
+	//boot_struct.ssbl_started++;
+	//boot_struct.elf_started = 1;
+	BootWriteStruct();
+}
+
+void BootDisplayStruct()
+{
+	int i;
+	BootReadStruct();
+	for(i=0;i<sizeof(Boot_struct);i+=4)
+	{
+		xil_printf("%d\t0x%08x\n\r", i/4, *(uint32_t*)((void*)&boot_struct+i));
+	}
+}
+
+void BootDisplayStructNR()
+{
+	int i;
+	//BootReadStruct();
+	for(i=0;i<sizeof(Boot_struct);i+=4)
+	{
+		xil_printf("%d\t0x%08x\n\r", i/4, *(uint32_t*)((void*)&boot_struct+i));
+	}
+}
+
+void BootSetBootBinAddr(u32* RxFrame)
+{
+	u32 addr = RxFrame[3];
+	//xil_printf("RxFrame[3]=0x%08x\n\r", RxFrame[3]);
+	BootReadStruct();
+	boot_struct.boot_bin_ptr = addr;
+	BootWriteStruct();
+	SendFrameUnicanShort(CMD_BOOT_SET_BOOT_ADDR, 0, 0);
+}
+
+void BootSetElfAddr(u32* RxFrame)
+{
+	u32 addr = RxFrame[3];
+	BootReadStruct();
+	boot_struct.elf_bin_ptr = addr;
+	BootWriteStruct();
+	SendFrameUnicanShort(CMD_BOOT_SET_ELF_ADDR, 0, 0);
+}
+
+
+
+==================================================
+Файл: canbus.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "xcanps.h"
+#include "canbus.h"
+#include "sonet.h"
+#include "unican.h"
+
+
+#define CAN_DEVICE_ID	XPAR_XCANPS_0_DEVICE_ID
+/*
+ * Maximum CAN frame length in words.
+ */
+#define XCANPS_MAX_FRAME_SIZE_IN_WORDS (XCANPS_MAX_FRAME_SIZE / sizeof(u32))
+
+#define FRAME_DATA_LENGTH 		2  /* Frame Data field length */
+
+/*
+ * Message Id Constant.
+ */
+//#define TEST0_MESSAGE_ID			2000
+//#define MESSAGE_ID			((CANBUS_OURS_ADDR<<14) | CANBUS_BCK_ADDR)
+
+
+
+/*
+ * Timing parameters to be set in the Bit Timing Register (BTR).
+ * These values are for a 40 Kbps baudrate assuming the CAN input clock
+ frequency
+ * is 24 MHz.
+ */
+
+#define CAN_250K
+
+#ifdef CAN_250K
+
+#define TEST_BTR_SYNCJUMPWIDTH		1
+#define TEST_BTR_FIRST_TIMESEGMENT	5
+#define TEST_BTR_SECOND_TIMESEGMENT	4
+
+#define TEST_BRPR_BAUD_PRESCALAR	7/*(29*4+2)*/
+
+#else /*CAN_1M*/
+
+#define TEST_BTR_SYNCJUMPWIDTH		1
+#define TEST_BTR_FIRST_TIMESEGMENT	8
+#define TEST_BTR_SECOND_TIMESEGMENT	1
+
+#define TEST_BRPR_BAUD_PRESCALAR	1
+
+
+#endif
+
+
+/*
+ * The Baud rate Prescalar value in the Baud Rate Prescaler Register (BRPR)
+ * needs to be set based on the input clock  frequency to the CAN core and
+ * the desired CAN baud rate.
+ * This value is for a 40 Kbps baudrate assuming the CAN input clock frequency
+ * is 24 MHz.
+ */
+/**************************** Type Definitions *******************************/
+
+/***************** Macros (Inline Functions) Definitions *********************/
+
+/************************** Function Prototypes ******************************/
+
+/************************** Variable Definitions *****************************/
+
+/*
+ * Buffers to hold frames to send and receive. These are declared as global so
+ * that they are not on the stack.
+ * These buffers need to be 32-bit aligned
+ */
+static u32 TxFrame[XCANPS_MAX_FRAME_SIZE_IN_WORDS];
+static u32 RxFrame[XCANPS_MAX_FRAME_SIZE_IN_WORDS];
+
+/* Driver instance */
+static XCanPs Can;
+XCanPs *CanInstPtr = &Can;
+
+
+int CanPsConfig()
+{
+	CanPsConfigByID(XPAR_XCANPS_1_DEVICE_ID);
+}
+
+
+int CanPsConfigByID(u32 id)
+{
+	int Status,i;
+
+	XCanPs_Config *ConfigPtr;
+
+	/*
+	 * Initialize the Can device.
+	 */
+	ConfigPtr = XCanPs_LookupConfig(/*CAN_DEVICE_ID*/id);
+	if (CanInstPtr == NULL) {
+		return XST_FAILURE;
+	}
+	Status = XCanPs_CfgInitialize(CanInstPtr,
+					ConfigPtr,
+					ConfigPtr->BaseAddr);
+	if (Status != XST_SUCCESS) {
+		return XST_FAILURE;
+	}
+
+	/*
+	 * Run self-test on the device, which verifies basic sanity of the
+	 * device and the driver.
+	 */
+	Status = XCanPs_SelfTest(CanInstPtr);
+	if (Status != XST_SUCCESS) {
+		return XST_FAILURE;
+	}
+
+	/*
+	 * Enter Configuration Mode so we can setup Baud Rate Prescaler
+	 * Register (BRPR) and Bit Timing Register (BTR).
+	 */
+	XCanPs_EnterMode(CanInstPtr, XCANPS_MODE_CONFIG);
+	while(XCanPs_GetMode(CanInstPtr) != XCANPS_MODE_CONFIG);
+
+	/*
+	 * Setup Baud Rate Prescaler Register (BRPR) and
+	 * Bit Timing Register (BTR).
+	 */
+	XCanPs_SetBaudRatePrescaler(CanInstPtr, TEST_BRPR_BAUD_PRESCALAR);
+	XCanPs_SetBitTiming(CanInstPtr, TEST_BTR_SYNCJUMPWIDTH,
+				TEST_BTR_SECOND_TIMESEGMENT,
+
+				TEST_BTR_FIRST_TIMESEGMENT);
+
+	/******************************************************************/
+	/*                  ДОБАВЛЕННЫЙ КОД ДЛЯ ФИЛЬТРОВ                    */
+	/******************************************************************/
+
+	/* 1. Отключаем все 4 фильтра перед настройкой */
+	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF1_MASK);
+	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF2_MASK);
+	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF3_MASK);
+	XCanPs_AcceptFilterDisable(CanInstPtr, XCANPS_AFR_UAF4_MASK);
+
+	/* 2. Задаем ID и маску для первого фильтра (индекс 0) */
+	// Для 29-битных ID, значения просто передаются в функцию.
+	// Драйвер сам разместит их в нужных битах регистров AFIR1/AFMR1.
+	u32 Id   = CANBUS_SONET_ADDR;
+	u32 Mask = CANBUS_SONET_ADDR_MASK;
+
+	Status = XCanPs_AcceptFilterSet(CanInstPtr, XCANPS_AFR_UAF1_MASK, Mask, Id);
+	if (Status != XST_SUCCESS) {
+		return XST_FAILURE;
+	}
+
+	/* 3. Включаем первый фильтр */
+	XCanPs_AcceptFilterEnable(CanInstPtr, XCANPS_AFR_UAF1_MASK);
+
+	xil_printf("XCanPs_AcceptFilterGetEnabled returned 0x%08x\n\r", XCanPs_AcceptFilterGetEnabled(CanInstPtr));
+
+	/******************************************************************/
+	/*                     КОНЕЦ КОДА ДЛЯ ФИЛЬТРОВ                      */
+	/******************************************************************/
+
+
+	XCanPs_EnterMode(CanInstPtr, XCANPS_MODE_NORMAL);
+	while(XCanPs_GetMode(CanInstPtr) != XCANPS_MODE_NORMAL);
+
+	return Status;
+}
+
+int SendFrame(u32 ID_29bit, u8* data, u32 len)
+{
+	/*
+	 * Create correct values for Identifier and Data Length Code Register.
+	 */
+	int i;
+	TxFrame[0] = (u32)XCanPs_CreateIdValue((ID_29bit>>18), 0, 1, ID_29bit&((2<<18)-1), 0);
+	TxFrame[1] = (u32)XCanPs_CreateDlcValue(len);
+	memcpy(&TxFrame[2], data, 8);
+
+	while (XCanPs_IsTxFifoFull(CanInstPtr) == TRUE);
+
+
+	//for(i=0;i<4;i++)
+	//	xil_printf("%d. %08x\n\r", i, TxFrame[i]);
+
+	return XCanPs_Send(CanInstPtr, TxFrame);
+}
+
+
+
+
+int RecvFrame()
+{
+	//u8 *FramePtr;
+	int Status;
+	int Index, i;
+	/*
+	 * Receive a frame and verify its contents.
+	 */
+	Status = XCanPs_Recv(CanInstPtr, RxFrame);
+	if (Status == XST_SUCCESS) {
+		//for(i=0;i<4;i++)
+		//	xil_printf("%d. %08x\n\r", i, RxFrame[i]);
+	}
+#ifdef PROTOCOL_UNICAN
+	ProcessUNICANFrame((u8*)RxFrame);
+#elif PROTOCOL_HICAN
+	ProcessHicanframe((u8*)RxFrame);
+#else
+#error "CanBus protocol is not defined"
+#endif
+
+	return Status;
+}
+
+u32 IsCanEmpty()
+{
+	return XCanPs_IsRxEmpty(CanInstPtr);
+}
+
+
+
+
+
+==================================================
+Файл: digitalr.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "xiic_l.h"
+#include "xparameters.h"
+
+#define PERIPH_ADDR  0x43C00000
+
+#define IIC_B_OFFSET 0x00010000
+
+#define MCP4728_ADDR	0x60
+
+unsigned WriteToMCP4728(u16* vals_12bit)
+{
+	u32 ret,i;
+	u8 data[8];
+	for(i=0;i<4;i++)
+	{
+		data[2*i+0] = ((vals_12bit[i]>>8)&0x0F);
+		data[2*i+1] = (vals_12bit[i]&0xFF);
+	}
+	ret = XIic_Send(XPAR_AXI_IIC_B_BASEADDR, MCP4728_ADDR, data, 8, XIIC_STOP);
+	xil_printf("ret=%d", ret);
+	return ret;
+}
+
+unsigned WriteToTheDigitalR(u32 ic_num, u8 r_val)
+{
+//DA13 XPAR_AXI_IIC_A_BASEADDR 0x2D  num=0x00001
+//DA12 XPAR_AXI_IIC_B_BASEADDR 0x2D  num=0x10001
+//DA8  XPAR_AXI_IIC_B_BASEADDR 0x2C  num=0x10000
+	u32 ret;
+	u8 data[2];
+	data[0] = 0;
+	data[1] = r_val;
+	ret = XIic_Send(XPAR_AXI_IIC_A_BASEADDR + (ic_num & IIC_B_OFFSET), 0x2C + (ic_num & 1), data, 2, XIIC_STOP);
+	xil_printf("ic_num=%d, ret=%d", ic_num, ret);
+	return ret;
+}
+
+u16 ReadFromTempSensor(u8 addr)
+{
+	u8 data[2];
+	s8 d0;
+	u32 N;
+	s16 code, T;
+	//print("0x51: ");
+	data[0] = 0x51;
+	N=XIic_Send(XPAR_AXI_IIC_B_BASEADDR, addr, data, 1, XIIC_STOP);
+	//xil_printf("Sent %d bytes\n\r", N);
+	if(N==0) return 0;
+	data[0] = 0xAA;
+
+	usleep(100000);  // Подождать 100 мс
+
+	//print("0xAA: ");
+	XIic_Send(XPAR_AXI_IIC_B_BASEADDR, addr, data, 1, XIIC_REPEATED_START);
+	xil_printf("Addr 0x%02x: Sent %d bytes, " , addr, N);
+	N=XIic_Recv(XPAR_AXI_IIC_B_BASEADDR, addr, data, 2, XIIC_STOP);
+	xil_printf("Received %d bytes: %02x %02x,  ", N, data[0], data[1]);
+	d0 = data[0];
+	code = d0*256+data[1];
+	T=code/326;
+	xil_printf("T=%d\n\r", T);
+	return T;
+}
+
+//int DS1631_ReadTemperature(XIicPs *IicInstance, u8 I2C_Addr, float *temperature) {
+//    u8 RecvData[2];
+//    int Status;
+//
+//    // Запуск преобразования температуры
+//    u8 StartConvertCmd = 0x51;
+//    Status = XIicPs_MasterSendPolled(IicInstance, &StartConvertCmd, 1, I2C_Addr);
+//    if (Status != XST_SUCCESS) {
+//        return XST_FAILURE;
+//    }
+//
+//    // Ожидание завершения преобразования
+//    usleep(100000);  // Подождать 100 мс
+//
+//    // Чтение температуры
+//    u8 ReadTempCmd = 0xAA;
+//    Status = XIicPs_MasterSendPolled(IicInstance, &ReadTempCmd, 1, I2C_Addr);
+//    if (Status != XST_SUCCESS) {
+//        return XST_FAILURE;
+//    }
+//
+//    Status = XIicPs_MasterRecvPolled(IicInstance, RecvData, 2, I2C_Addr);
+//    if (Status != XST_SUCCESS) {
+//        return XST_FAILURE;
+//    }
+//
+//    // Преобразование данных в температуру
+//    int16_t tempRaw = (RecvData[0] << 8) | RecvData[1];
+//    *temperature = (float)tempRaw / 256.0;
+//
+//    return XST_SUCCESS;
+//}
+
+void IIC_GPO_write(u32 param)
+{
+	xil_printf("param=%d\n\r", param);
+	*(u32*)(XPAR_AXI_IIC_A_BASEADDR + XIIC_GPO_REG_OFFSET) = param;
+}
+
+
+
+
+==================================================
+Файл: emmc_test.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     eMMC Read/Write Speed Test Module
+ */
+#include "emmc_test.h"
+#include "xil_printf.h"
+#include "ff.h"
+#include "xtime_l.h"
+#include "sonet.h"
+
+#if USE_EMMC_TEST==1
+
+// Выделяем буфер в секции bss (чтобы не переполнить стек)
+static u8 rw_buffer[EMMC_TEST_BLOCK_SIZE];
+
+void Run_eMMC_SpeedTest(const char* logical_drive)
+{
+    FATFS fs;
+    FIL fil;
+    FRESULT fr;
+    UINT bw, br;
+    XTime t_start, t_end;
+    double time_s;
+    double speed_mbps;
+    u32 i;
+
+    char filename[32];
+    // Формируем путь к тестовому файлу
+    strcpy(filename, logical_drive);
+    strcat(filename, "speedtst.bin");
+
+    xil_printf("\r\n--- eMMC Speed Test Started ---\r\n");
+    xil_printf("Logical Drive: %s\r\n", logical_drive);
+    xil_printf("Block size: %d bytes (10 KB)\r\n", EMMC_TEST_BLOCK_SIZE);
+    xil_printf("Total test size: %d bytes (~%d MB)\r\n",
+               EMMC_TEST_BLOCK_SIZE * EMMC_TEST_NUM_BLOCKS,
+               (EMMC_TEST_BLOCK_SIZE * EMMC_TEST_NUM_BLOCKS) / (1024 * 1024));
+
+    // 1. Монтируем файловую систему
+    fr = f_mount(&fs, logical_drive, 1);
+    if (fr != FR_OK) {
+        xil_printf("ERROR: f_mount failed with code %d\r\n", fr);
+        return;
+    }
+
+    // Заполняем буфер тестовыми данными (например, 0xAA)
+    memset(rw_buffer, 0xAA, EMMC_TEST_BLOCK_SIZE);
+
+    // ==========================================
+    // ТЕСТ ЗАПИСИ (WRITE)
+    // ==========================================
+    fr = f_open(&fil, filename, FA_CREATE_ALWAYS | FA_WRITE);
+    if (fr != FR_OK) {
+        xil_printf("ERROR: Failed to open file for writing. Code: %d\r\n", fr);
+        f_mount(NULL, logical_drive, 0);
+        return;
+    }
+
+    xil_printf("Testing WRITE speed... ");
+
+    // Запускаем таймер
+    XTime_GetTime(&t_start);
+
+    for (i = 0; i < EMMC_TEST_NUM_BLOCKS; i++) {
+        fr = f_write(&fil, rw_buffer, EMMC_TEST_BLOCK_SIZE, &bw);
+        if (fr != FR_OK || bw != EMMC_TEST_BLOCK_SIZE) {
+            xil_printf("\r\nERROR: Write failed at block %d. Code: %d\r\n", i, fr);
+            break;
+        }
+    }
+
+    // Останавливаем таймер
+    XTime_GetTime(&t_end);
+    f_close(&fil);
+
+    if (fr == FR_OK) {
+        // Вычисляем время и скорость (1 МБ = 1048576 байт)
+        time_s = 1.0 * (t_end - t_start) / COUNTS_PER_SECOND;
+        speed_mbps = ((double)(EMMC_TEST_BLOCK_SIZE * EMMC_TEST_NUM_BLOCKS) / 1048576.0) / time_s;
+
+        // В xil_printf нет нативной поддержки %f, поэтому выводим целую и дробную часть
+        u32 speed_int = (u32)speed_mbps;
+        u32 speed_frac = (u32)((speed_mbps - speed_int) * 100);
+        u32 time_int = (u32)time_s;
+        u32 time_frac = (u32)((time_s - time_int) * 1000);
+
+        xil_printf("Done.\r\n");
+        xil_printf("Time: %d.%03d s, Speed: %d.%02d MB/s\r\n", time_int, time_frac, speed_int, speed_frac);
+    }
+
+    // ==========================================
+    // ТЕСТ ЧТЕНИЯ (READ)
+    // ==========================================
+    fr = f_open(&fil, filename, FA_READ);
+    if (fr != FR_OK) {
+        xil_printf("ERROR: Failed to open file for reading. Code: %d\r\n", fr);
+        f_mount(NULL, logical_drive, 0);
+        return;
+    }
+
+    xil_printf("Testing READ speed... ");
+
+    // Очищаем буфер, чтобы избежать кеширования в памяти (чисто для достоверности)
+    memset(rw_buffer, 0x00, EMMC_TEST_BLOCK_SIZE);
+
+    // Запускаем таймер
+    XTime_GetTime(&t_start);
+
+    for (i = 0; i < EMMC_TEST_NUM_BLOCKS; i++) {
+        fr = f_read(&fil, rw_buffer, EMMC_TEST_BLOCK_SIZE, &br);
+        if (fr != FR_OK || br != EMMC_TEST_BLOCK_SIZE) {
+            xil_printf("\r\nERROR: Read failed at block %d. Code: %d\r\n", i, fr);
+            break;
+        }
+    }
+
+    // Останавливаем таймер
+    XTime_GetTime(&t_end);
+    f_close(&fil);
+
+    if (fr == FR_OK) {
+        // Вычисляем время и скорость
+        time_s = 1.0 * (t_end - t_start) / COUNTS_PER_SECOND;
+        speed_mbps = ((double)(EMMC_TEST_BLOCK_SIZE * EMMC_TEST_NUM_BLOCKS) / 1048576.0) / time_s;
+
+        u32 speed_int = (u32)speed_mbps;
+        u32 speed_frac = (u32)((speed_mbps - speed_int) * 100);
+        u32 time_int = (u32)time_s;
+        u32 time_frac = (u32)((time_s - time_int) * 1000);
+
+        xil_printf("Done.\r\n");
+        xil_printf("Time: %d.%03d s, Speed: %d.%02d MB/s\r\n", time_int, time_frac, speed_int, speed_frac);
+    }
+
+    // Удаляем тестовый файл и отмонтируем диск
+    f_unlink(filename);
+    f_mount(NULL, logical_drive, 0);
+    xil_printf("--- eMMC Speed Test Finished ---\r\n\r\n");
+}
+#include "ff.h"
+#include "xil_printf.h"
+
+/**
+ * @brief Выводит информацию об общем и свободном месте на диске
+ * @param logical_drive Логический диск (например, "1:/")
+ */
+void Print_eMMC_Space(const char* logical_drive)
+{
+    FATFS *fs;
+    DWORD fre_clust, fre_sect, tot_sect;
+    FRESULT res;
+
+    // Получаем информацию о томе и количестве свободных кластеров
+    res = f_getfree(logical_drive, &fre_clust, &fs);
+    if (res != FR_OK) {
+        xil_printf("ERROR: f_getfree failed with code %d\r\n", res);
+        return;
+    }
+
+    // Вычисляем общее количество секторов и свободных секторов
+    // В FAT32 полезные данные начинаются с кластера 2, поэтому вычитаем 2
+    tot_sect = (fs->n_fatent - 2) * fs->csize;
+    fre_sect = fre_clust * fs->csize;
+
+    // Предполагаем, что размер сектора = 512 байт (стандарт для eMMC/SD).
+    // Чтобы перевести секторы в Мегабайты, делим на 2048 (т.к. 2048 * 512 = 1 048 576 байт = 1 МБ)
+    u32 tot_mb = tot_sect / 2048;
+    u32 fre_mb = fre_sect / 2048;
+    u32 used_mb = tot_mb - fre_mb;
+
+    // Если размер диска в гигабайтах, можно выводить дробные значения ГБ
+    xil_printf("\r\n--- eMMC Storage Info (%s) ---\r\n", logical_drive);
+    xil_printf("Total space: %lu MB\r\n", tot_mb);
+    xil_printf("Used space:  %lu MB\r\n", used_mb);
+    xil_printf("Free space:  %lu MB\r\n", fre_mb);
+    xil_printf("------------------------------\r\n\r\n");
+}
+
+#endif /*USE_EMMC_TEST*/
+
+
+
+==================================================
+Файл: fifo_proc.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "xllfifo.h"
+#include "sonet.h"
+
+#define FIFO_RAW_DEV_ID	   	XPAR_AXI_FIFO_0_DEVICE_ID
+#define FIFO_INT_DEV_ID	   	XPAR_AXI_FIFO_1_DEVICE_ID
+
+#define WORD_SIZE 4			/* Size of words in bytes */
+
+#define MAX_PACKET_LEN 4
+
+#define NO_OF_PACKETS 64
+
+#define MAX_DATA_BUFFER_SIZE NO_OF_PACKETS*MAX_PACKET_LEN
+
+XLlFifo FifoInstance_raw, FifoInstance_int;
+
+//u32 SourceBuffer[MAX_DATA_BUFFER_SIZE * WORD_SIZE];
+//u32 DestinationBuffer[MAX_DATA_BUFFER_SIZE * WORD_SIZE];
+
+
+int XLlFifoInit(XLlFifo* pFifoInstance, int dev_id)
+{
+	XLlFifo_Config *Config;
+	int Status;
+	int i;
+	int Error;
+	Status = XST_SUCCESS;
+
+	XLlFifo* InstancePtr = pFifoInstance;//&FifoInstance;
+
+	/* Initialize the Device Configuration Interface driver */
+	Config = XLlFfio_LookupConfig(/*FIFO_DEV_ID*/dev_id);
+	if (!Config) {
+		xil_printf("No config found for %d\r\n", dev_id);
+		return XST_FAILURE;
+	}
+
+	/*
+	 * This is where the virtual address would be used, this example
+	 * uses physical address.
+	 */
+	Status = XLlFifo_CfgInitialize(InstancePtr, Config, Config->BaseAddress);
+	if (Status != XST_SUCCESS) {
+		xil_printf("Initialization failed\n\r");
+		return Status;
+	}
+
+	/* Check for the Reset value */
+	Status = XLlFifo_Status(InstancePtr);
+	XLlFifo_IntClear(InstancePtr,0xffffffff);
+	Status = XLlFifo_Status(InstancePtr);
+	if(Status != 0x0) {
+		xil_printf("\n ERROR : Reset value of ISR0 : 0x%x\t"
+			    "Expected : 0x0\n\r",
+			    XLlFifo_Status(InstancePtr));
+		return XST_FAILURE;
+	}
+	return XST_SUCCESS;
+}
+
+int XLlFifosInit()
+{
+	XStatus Status;
+	Status = XLlFifoInit(&FifoInstance_raw, FIFO_RAW_DEV_ID);
+	if(Status != XST_SUCCESS) return XST_FAILURE;
+	Status = XLlFifoInit(&FifoInstance_int, FIFO_INT_DEV_ID);
+	if(Status != XST_SUCCESS) return XST_FAILURE;
+	return XST_SUCCESS;
+}
+
+int Receive(u32* DestinationAddr, int channel_num) //channel_num: 0 - raw, 1 - integrating
+{
+
+	int i,j=0;
+	int Status;
+	u32 RxWord;
+	static u32 ReceiveLength;
+	XLlFifo* InstancePtr;
+
+	if(channel_num == CHANNEL_RAW)
+		InstancePtr = &FifoInstance_raw;
+	else if(channel_num == CHANNEL_INT)
+		InstancePtr = &FifoInstance_int;
+
+	xil_printf("Receiving from channel %d...", channel_num);
+
+	while(XLlFifo_iRxOccupancy(InstancePtr)) {
+		/* Read Receive Length */
+		print("XLlFifo_iRxGetLen...\n\r");
+		ReceiveLength = (XLlFifo_iRxGetLen(InstancePtr))/WORD_SIZE;
+		xil_printf("ReceiveLength=%d\n\r", ReceiveLength);
+		print(".");
+
+		for (i=0; i < ReceiveLength; i++) {
+			RxWord = XLlFifo_RxGetWord(InstancePtr);
+			*(DestinationAddr+(j++)) = RxWord;
+		}
+	}
+
+	Status = XLlFifo_IsRxDone(InstancePtr);
+	if(Status != TRUE){
+		xil_printf("Failing in receive complete ... \r\n");
+		return XST_FAILURE;
+	}
+
+	return XST_SUCCESS;
+}
+
+int ReceiveSpecifiedAmount(u32* DestinationAddr, int channel_num, int n_frames) //channel_num: 0 - raw, 1 - integrating
+{
+
+	int i,j=0, n_received=0;
+	int Status;
+	u32 RxWord;
+	static u32 ReceiveLength;
+	XLlFifo* InstancePtr;
+
+	if(channel_num == CHANNEL_RAW)
+		InstancePtr = &FifoInstance_raw;
+	else if(channel_num == CHANNEL_INT)
+		InstancePtr = &FifoInstance_int;
+
+	print("Receiving");
+
+	while(XLlFifo_iRxOccupancy(InstancePtr)) {
+		/* Read Receive Length */
+		ReceiveLength = (XLlFifo_iRxGetLen(InstancePtr))/WORD_SIZE;
+		xil_printf("ReceiveLength=%d\n\r", ReceiveLength);
+		print(".");
+
+		for (i=0; i < ReceiveLength; i++) {
+			RxWord = XLlFifo_RxGetWord(InstancePtr);
+			*(DestinationAddr+(j++)) = RxWord;
+		}
+		n_received++;
+		if(n_received >= n_frames)
+			break;
+	}
+
+	Status = XLlFifo_IsRxDone(InstancePtr);
+	if(Status != TRUE){
+		xil_printf("Failing in receive complete ... \r\n");
+		return XST_FAILURE;
+	}
+
+	return XST_SUCCESS;
+}
+
+int GetOccupancy(int channel_num);
+
+int GetOccupancy(int channel_num)
+{
+	XLlFifo* InstancePtr;
+
+	if(channel_num == CHANNEL_RAW)
+		InstancePtr = &FifoInstance_raw;
+	else if(channel_num == CHANNEL_INT)
+		InstancePtr = &FifoInstance_int;
+	return XLlFifo_iRxOccupancy(InstancePtr);
+}
+
+
+
+==================================================
+Файл: gpio_1pps.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include <stdio.h>
+//#include "platform.h"
+#include "xil_printf.h"
+#include "xgpiops.h"
+#include "xscugic.h" // Драйвер для контроллера прерываний (GIC)
+#include "xil_exception.h"
+#include "xstatus.h"
+
+// Определения констант
+#define GPIO_DEVICE_ID      XPAR_XGPIOPS_0_DEVICE_ID
+#define INTC_DEVICE_ID      XPAR_SCUGIC_SINGLE_DEVICE_ID
+#define GPIO_INTERRUPT_ID   XPAR_XGPIOPS_0_INTR // ID прерывания GPIO в GIC
+
+#define GPIO_PIN            22 // Наш пин MIO22
+
+// Глобальные переменные
+static XGpioPs Gpio;
+static XScuGic Intc;
+volatile static int InterruptCount = 0; // Счетчик срабатываний прерывания
+
+// Прототипы функций
+static void GpioIntrHandler(void *CallBackRef, int Bank, u32 Status);
+static int SetupInterruptSystem(XScuGic *IntcInstancePtr, XGpioPs *GpioInstancePtr, u16 GpioIntrId);
+
+
+
+
+
+int gpio_1pps_init()
+{
+    int Status;
+    XGpioPs_Config *ConfigPtr;
+
+    //init_platform();
+
+    //xil_printf("--- GPIO PS Interrupt Example (MIO%d) ---\n\r", GPIO_PIN);
+
+    // --- 1. Инициализация GPIO ---
+    ConfigPtr = XGpioPs_LookupConfig(GPIO_DEVICE_ID);
+    Status = XGpioPs_CfgInitialize(&Gpio, ConfigPtr, ConfigPtr->BaseAddr);
+    if (Status != XST_SUCCESS) {
+        xil_printf("GPIO CfgInitialize failed\n\r");
+        return XST_FAILURE;
+    }
+
+    // --- 2. Настройка пина GPIO ---
+    // Устанавливаем пин на вход
+    XGpioPs_SetDirectionPin(&Gpio, GPIO_PIN, 0);
+    // Устанавливаем тип прерывания. Например, по спадающему фронту (нажатие кнопки, подтянутой к VCC)
+    // Другие варианты: XGPIOPS_IRQ_TYPE_EDGE_RISING, XGPIOPS_IRQ_TYPE_LEVEL_HIGH и т.д.
+    XGpioPs_SetIntrTypePin(&Gpio, GPIO_PIN, XGPIOPS_IRQ_TYPE_EDGE_FALLING);
+
+    // --- 3. Настройка системы прерываний ---
+    Status = SetupInterruptSystem(&Intc, &Gpio, GPIO_INTERRUPT_ID);
+    if (Status != XST_SUCCESS) {
+        xil_printf("SetupInterruptSystem failed\n\r");
+        return XST_FAILURE;
+    }
+
+    // --- 4. Включение прерывания на конкретном пине ---
+    XGpioPs_IntrEnablePin(&Gpio, GPIO_PIN);
+
+    //xil_printf("System is ready. Waiting for an interrupt on MIO%d...\n\r", GPIO_PIN);
+
+    // --- 5. Основной цикл ---
+    // Процессор может заниматься другими делами. Мы просто выводим счетчик.
+    //while(1) {
+        // Просто ждем, ничего не делая.
+        // В реальном приложении здесь может быть полезная работа.
+    //}
+
+    //cleanup_platform();
+    return 0;
+}
+
+/**
+ * @brief Обработчик прерывания от GPIO (Interrupt Service Routine - ISR)
+ *
+ * Эта функция будет вызвана аппаратно, когда произойдет прерывание.
+ * Она должна быть максимально быстрой!
+ */
+static void GpioIntrHandler(void *CallBackRef, int Bank, u32 Status)
+{
+    XGpioPs *GpioInstancePtr = (XGpioPs *)CallBackRef;
+
+    // Увеличиваем счетчик, чтобы видеть в main, что прерывание произошло
+    InterruptCount++;
+    xil_printf("Interrupt! Count: %d\n\r", InterruptCount);
+
+    // **ВАЖНО**: Очищаем флаг прерывания на пине.
+    // Если этого не сделать, прерывание будет срабатывать бесконечно.
+    XGpioPs_IntrClearPin(GpioInstancePtr, GPIO_PIN);
+}
+
+/**
+ * @brief Настраивает всю систему прерываний: GIC и подключение обработчика.
+ */
+static int SetupInterruptSystem(XScuGic *IntcInstancePtr, XGpioPs *GpioInstancePtr, u16 GpioIntrId)
+{
+    int Status;
+    XScuGic_Config *IntcConfig;
+
+    // --- Инициализация контроллера прерываний (GIC) ---
+    IntcConfig = XScuGic_LookupConfig(INTC_DEVICE_ID);
+    if (NULL == IntcConfig) {
+        return XST_FAILURE;
+    }
+    Status = XScuGic_CfgInitialize(IntcInstancePtr, IntcConfig, IntcConfig->CpuBaseAddress);
+    if (Status != XST_SUCCESS) {
+        return XST_FAILURE;
+    }
+
+    // --- Настройка и подключение обработчика исключений к процессору ---
+    Xil_ExceptionRegisterHandler(XIL_EXCEPTION_ID_INT,
+                               (Xil_ExceptionHandler)XScuGic_InterruptHandler,
+                               IntcInstancePtr);
+
+    // --- Подключение нашего конкретного обработчика для GPIO ---
+    // Сообщаем GIC, какую функцию вызывать (GpioIntrHandler), когда придет прерывание с ID=GpioIntrId
+    Status = XScuGic_Connect(IntcInstancePtr, GpioIntrId,
+                           (Xil_ExceptionHandler)GpioIntrHandler,
+                           (void *)GpioInstancePtr);
+    if (Status != XST_SUCCESS) {
+        return XST_FAILURE;
+    }
+
+    // --- Включение прерывания в GIC ---
+    XScuGic_Enable(IntcInstancePtr, GpioIntrId);
+
+    // --- Включение исключений в процессоре ---
+    Xil_ExceptionEnable();
+
+    return XST_SUCCESS;
+}
+
+/**
+ * @brief Функция поллинга (опроса) состояния пина
+ * Просто читает текущее значение и выводит его.
+ */
+u32 PollGpioPin(XGpioPs *GpioInstancePtr, int Pin)
+{
+    u32 PinValue;
+
+    // Читаем текущее состояние пина
+    PinValue = XGpioPs_ReadPin(GpioInstancePtr, Pin);
+
+    // Выводим информацию в консоль
+    // Добавляем счетчик прерываний для полноты картины
+    //xil_printf("[Polling Check] MIO%d state: %lu | Interrupts so far: %d\n\r",
+    //           Pin, PinValue, InterruptCount);
+    return PinValue;
+}
+
+int GetGpio1PPS()
+{
+	return PollGpioPin(&Gpio, GPIO_PIN);
+}
+
+
+
+==================================================
+Файл: hican.c
+==================================================
+///**
+// * @project   AURA-1 / AURA-2 / SONET
+// * @brief     [Main program]
+// *
+// * @author    aabcompass
+// */
+//#include "hican.h"
+//#include "xbasic_types.h"
+//#include "canbus.h"
+//
+//
+//int SendCommandHican(u32 is_answer, u32 is_confirm_required, u32 is_data_present, u32 info_id, u8* data, u16 len)
+//{
+//	u32 header = (HICAN_HEAD_CMD<<BIT_HICAN_HEAD_IS_DATA) |
+//		(HICAN_SONET_ADDR << BIT_HICAN_SENDER_ADDR) |
+//		(HICAN_RSSA_ADDR << BIT_HICAN_RECEIVER_ADDR) |
+//		(is_answer << BIT_HICAN_IS_ANSWER) |
+//		(is_confirm_required << BIT_HICAN_CONFIRM_REQUIRED) |
+//		(is_data_present << BIT_HICAN_DATA_PRESENT) |
+//		(info_id << BIT_HICAN_FRAME_INFO_ID);
+//	return SendFrame(header, data, len);
+//}
+//
+//int SendConfirmationCommandHican(u32 info_id, u32 returned_value)
+//{
+//	u8 data[] = {returned_value};
+//	return SendCommandHican(HICAN_HEAD_IS_ANSWER, HICAN_HEAD_CONFIRM_NOT_REQUIRED, HICAN_HEAD_DATA_PRESENT, info_id, data, 1);
+//}
+//
+//
+//int SendDataHican(u32 data_seq, u32 info_id, u8* data, u16 len)
+//{
+//	u32 header = (HICAN_HEAD_DATA<<BIT_HICAN_HEAD_IS_DATA) |
+//		(HICAN_SONET_ADDR << BIT_HICAN_SENDER_ADDR) |
+//		(HICAN_RSSA_ADDR << BIT_HICAN_RECEIVER_ADDR) |
+//		(HICAN_HEAD_NOT_ANSWER << BIT_HICAN_IS_ANSWER) |
+//		(HICAN_HEAD_CONFIRM_NOT_REQUIRED << BIT_HICAN_CONFIRM_REQUIRED) |
+//		(data_seq << BIT_HICAN_DATA_SEQ) |
+//		(info_id << BIT_HICAN_FRAME_INFO_ID);
+//	return SendFrame(header, data, len);
+//}
+//
+//int SendArrayHican(u32 data_id, u8* data, u16 len)
+//{
+//	int i;
+//	for(i = 0; i<len; i+=HICAN_FRAME_MAX_LEN) {
+//		if(i == 0) {
+//			return SendDataHican(HICAN_DATA_SEQ_START, data_id, data, len<8 ? len : HICAN_FRAME_MAX_LEN);
+//		}
+//		else if(len - i <= 8) {
+//			return SendDataHican(HICAN_DATA_SEQ_END, data_id, data+i, (len-i)<8 ? len : HICAN_FRAME_MAX_LEN);
+//		}
+//		else {
+//			return SendDataHican(HICAN_DATA_SEQ_CONT, data_id, data+i, HICAN_FRAME_MAX_LEN);
+//		}
+//	}
+//	return 0;
+//}
+//
+
+
+
+==================================================
+Файл: main.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "xparameters.h"
+#include "xil_printf.h"
+#include "xstatus.h"
+#include "xuartps_hw.h"
+#include "xwdtps.h"
+
+#include "axi_aura_data_provider.h"
+#include "axi_time_register.h"
+#include "sonet.h"
+#include "sd_sci_data.h"
+
+//#include "xiicps.h"
+
+#define NO_BITSTREAM
+#define PERIPH_ADDR  0x43C00000
+
+//#define IIC_B_OFFSET 0x00010000
+
+/******************************************************************************/
+/**
+*
+* This function Polls for the DMA done or FPGA done.
+*
+* @param	none
+*
+* @return
+*		- XST_SUCCESS if polling for DMA/FPGA done is successful
+*		- XST_FAILURE if polling for DMA/FPGA done fails
+*
+* @note		none
+*
+****************************************************************************/
+
+u32 no_bitstream = 0;
+XWdtPs Watchdog;		/* Instance of WatchDog Timer	*/
+#define WDT_DEVICE_ID		XPAR_XWDTPS_0_DEVICE_ID
+
+int InitAndStopWatchDog(void)
+{
+	u32 Status = XST_SUCCESS;
+	XWdtPs_Config *ConfigPtr; 	/* Config structure of the WatchDog Timer */
+	//u32 CounterValue = 1;
+
+	ConfigPtr = XWdtPs_LookupConfig(WDT_DEVICE_ID);
+	Status = XWdtPs_CfgInitialize(&Watchdog,
+				ConfigPtr,
+				ConfigPtr->BaseAddress);
+	if (Status != XST_SUCCESS) {
+		print("Watchdog Driver init Failed \n\r");
+		return XST_FAILURE;
+	}
+
+	/*
+	 * Setting the divider value
+	 */
+	//XWdtPs_SetControlValue(&Watchdog,
+	//		XWDTPS_CLK_PRESCALE,
+	//		XWDTPS_CCR_PSCALE_4096);
+	/*
+	 * Convert time to  Watchdog counter reset value
+	 */
+	//CounterValue = ConvertTime_WdtCounter(WDT_EXPIRE_TIME);
+
+	/*
+	 * Set the Watchdog counter reset value
+	 */
+	//XWdtPs_SetControlValue(&Watchdog,
+	//		XWDTPS_COUNTER_RESET,
+	//		CounterValue);
+	/*
+	 * enable reset output, as we are only using this as a basic counter
+	 */
+	XWdtPs_EnableOutput(&Watchdog, XWDTPS_RESET_SIGNAL);
+
+	/*
+	 * Start the Watchdog timer
+	 */
+	XWdtPs_Stop(&Watchdog);
+
+	//XWdtPs_RestartWdt(&Watchdog);
+
+	return XST_SUCCESS;
+}
+
+
+void main(void)
+{
+
+	int i, isFPGADone;
+	//char c[]="Hello World";
+	char c_uart[] = {0, 0};
+
+
+	int Status;
+	u8 r_val=255;
+
+	xil_printf("\rMain program ver: %s\n\r", VER_INFO);
+
+	InitPcap();
+
+	isFPGADone = IsFPGADone();
+	if(!isFPGADone) {
+		no_bitstream = 1;
+		print("FPGA IS NOT PROGRAMMED!!! \n\r");
+	}
+
+
+	//main_flash_rw_test();
+	//while(1);
+	//main_gemini();
+	//xil_printf("BOOT.bin file size = %d", get_file_size());
+	/* Run the Qspi Interrupt init.*/
+	Status = QspiFlashPolled_init();
+	if (Status != XST_SUCCESS) {
+		xil_printf("QSPI FLASH Polled Example Test Failed\r\n");
+	}
+
+	if(!no_bitstream) {
+		AuraDataProviderInit();
+		XLlFifosInit();
+		InitIntegrator();
+		InitIntegrator_2frames();
+	}
+
+	BootMarkElfStarted(!no_bitstream);
+
+	CanPsConfig();
+	MountFS_ab(SD_LOGICAL_DRIVE);
+	gpio_1pps_init();
+
+	u16 dac_data[4];
+	dac_data[0] = (1<<10)-1;
+	dac_data[1] = (1<<11)-1;
+	dac_data[2] = (1<<12)-1;
+	//dac_data[3] = (1<<12)-1;
+	//WriteToMCP4728(dac_data);
+	//xil_printf("dac_data written\n\r");
+	print("Testing axi_time_register...\n\r");
+	//AXI_TIME_REG_SelfTest();
+
+	print("\n\rAURA-C started\n\r");
+	xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V0)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V0));
+	u32 channel[4]; channel[3]=CHANNEL_INT; SetChannel(&channel);
+	if(START_UMMEDIATELLY)
+		SmStart();
+	InitAndStopWatchDog();
+	AXI_TIME_REG_EnableIntIncrement();
+	//while(1);
+	while(1)
+	{
+#ifdef USE_UART_COMMANDS
+		if(XUartPs_IsReceiveData(XPAR_PS7_UART_0_BASEADDR/*STDOUT_BASEADDRESS*/))
+		{
+			c_uart[0] = XUartPs_RecvByte(XPAR_PS7_UART_0_BASEADDR/*STDOUT_BASEADDRESS*/);
+			print(c_uart);
+			ProcessUartCommands(c_uart[0]);
+			//my_print("*");
+		}
+#endif
+		ProcessingMonitor();
+		if(!IsCanEmpty())
+			RecvFrame();
+	}
+
+	//xil_printf("sizeof(sonet_frame)=%d \r\n", sizeof(sonet_frame));
+
+
+	xil_printf("Writing to AD5245 %d\r\n", r_val);
+	Status = WriteToTheDigitalR(0x00001, r_val);
+	Status = WriteToTheDigitalR(0x10001, r_val);
+	Status = WriteToTheDigitalR(0x10000, r_val);
+}
+
+
+
+
+
+
+
+==================================================
+Файл: pcap_ab.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "xparameters.h"
+#include "xdevcfg.h"
+
+#define DCFG_DEVICE_ID		XPAR_XDCFG_0_DEVICE_ID
+
+XDcfg *DcfgInstPtr;
+static XDcfg DcfgInstance;
+
+#define FSBL_XDCFG_IXR_ERROR_FLAGS_MASK		(XDCFG_IXR_AXI_WERR_MASK | \
+						XDCFG_IXR_AXI_RTO_MASK |  \
+						XDCFG_IXR_AXI_RERR_MASK | \
+						XDCFG_IXR_RX_FIFO_OV_MASK | \
+						XDCFG_IXR_DMA_CMD_ERR_MASK |\
+						XDCFG_IXR_DMA_Q_OV_MASK |   \
+						XDCFG_IXR_P2D_LEN_ERR_MASK |\
+						XDCFG_IXR_PCFG_HMAC_ERR_MASK)
+
+int InitPcap(void)
+{
+	XDcfg_Config *ConfigPtr;
+	int Status = XST_SUCCESS;
+	DcfgInstPtr = &DcfgInstance;
+
+	/*
+	 * Initialize the Device Configuration Interface driver.
+	 */
+	ConfigPtr = XDcfg_LookupConfig(DCFG_DEVICE_ID);
+
+	Status = XDcfg_CfgInitialize(DcfgInstPtr, ConfigPtr,
+					ConfigPtr->BaseAddr);
+	if (Status != XST_SUCCESS) {
+		xil_printf("XDcfg_CfgInitialize failed \n\r");
+		return XST_FAILURE;
+	}
+
+	return XST_SUCCESS;
+}
+
+//int XDcfgPollDone(u32 MaskValue, u32 MaxCount)
+//{
+//	int Count = MaxCount;
+//	u32 IntrStsReg = 0;
+//
+//	/*
+//	 * poll for the DMA done
+//	 */
+//	IntrStsReg = XDcfg_IntrGetStatus(DcfgInstPtr);
+//	while ((IntrStsReg & MaskValue) !=
+//				MaskValue) {
+//		IntrStsReg = XDcfg_IntrGetStatus(DcfgInstPtr);
+//		xil_printf("0x%08x\n\r", IntrStsReg);
+//		Count -=1;
+//
+//		if (IntrStsReg & FSBL_XDCFG_IXR_ERROR_FLAGS_MASK) {
+//			xil_printf("FATAL errors in PCAP %lx\r\n",
+//						IntrStsReg);
+//
+//				return XST_FAILURE;
+//		}
+//
+//	}
+//
+//	XDcfg_IntrClear(DcfgInstPtr, IntrStsReg & MaskValue);
+//
+//	return XST_SUCCESS;
+//}
+
+u32 IsFPGADone()
+{
+//	XStatus Status = XDcfgPollDone(XDCFG_IXR_PCFG_DONE_MASK, 200);
+//	if (Status != XST_SUCCESS) {
+//		xil_printf("PCAP_FPGA_DONE_FAIL\r\n");
+//		return XST_FAILURE;
+//	}
+//	return XST_SUCCESS;
+//	u32 IntrStsReg = 0;
+//	IntrStsReg = XDcfg_IntrGetStatus(DcfgInstPtr);
+	return (XDcfg_IntrGetStatus(DcfgInstPtr) & XDCFG_IXR_PCFG_DONE_MASK);
+}
+
+
+
+==================================================
+Файл: processing.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "xbasic_types.h"
+#include "sonet.h"
+#include "canbus.h"
+#include "axi_aura_data_provider.h"
+#include "../../fsbl_no_ddr/src/flash_map.h"
+
+#include "xintegrator.h"
+#include "xintegrator_hw.h"
+
+#include "xintegrator_2frames.h"
+#include "xintegrator_2frames_hw.h"
+
+#include "axi_time_register.h"
+#include "sd_sci_data.h"
+
+Z_DATA_TYPE_SON_D1_V0 sonet_frame_raw;
+Z_DATA_TYPE_SON_D3_V1 sonet_frame_int;
+
+u8 flash_update[FLASH_UPDATE_ARRAY_SIZE_BYTES];
+
+u32 flash_address_fw_write_offset = 0;
+
+u32 integration = N_DEFAULT_INTEGRATION;
+u32 integration_2frames = N_DEFAULT_INTEGRATION_2FRAMES;
+
+
+u32 current_channel = CHANNEL_RAW; //0 - raw, 1 - int
+
+XIntegrator integrator;
+XIntegrator_2frames integrator_2frames;
+
+FIL * pFile;
+
+u16 dac_data[3];
+
+
+typedef enum  {IM_IDLE,
+	IM_LIVE_START,
+	IM_LIVE_CONT1,
+	IM_LIVE_CONT2,
+	IM_LIVE_CONT3,
+	IM_LIVE_CONT4,
+	IM_LIVE_CONT5,
+	IM_LIVE_END} monitoring_state_type;
+
+	monitoring_state_type monitoring_state = IM_IDLE;
+
+typedef enum  {GATH_IDLE,
+	GATH_START,
+	GATH_CONT1,
+	GATH_CONT2,
+	GATH_CONT3,
+	GATH_CONT4,
+	GATH_CONT5,
+	GATH_END} gathering_state_type;
+
+	gathering_state_type gathering_state = GATH_IDLE;
+
+u32 stop_flag = 0;
+u32 sm_counter = 0;
+
+u32 n_of_frames_gather = N_OF_FRAMES_D3_V0; //at the moment max 1424=16*89 frames
+
+void StructuresInit()
+{
+	sonet_frame_int.fh.w_0xABCD = 0xABCD;
+	sonet_frame_int.fh.data_id = 0x1240;
+}
+
+void SendVersion2CAN()
+{
+	char ver_info[] = VER_INFO;
+	xil_printf("Version sent\n\r");
+	SendFrameUnicanShort(CMD_GET_VER, ver_info, sizeof(ver_info)-1);
+}
+
+void SendBitStreamVersion2CAN()
+{
+	u32 bitver = AuraDataProviderGetBitStreamVer();
+	SendFrameUnicanShort(CMD_GET_BITSTREAM_VER, &bitver, 4);
+}
+
+void SetChannel(u32* p) //CHANNEL_RAW or CHANNEL_INT
+{
+	current_channel = p[3];
+	AuraDataProviderEnOutputPorts(1<<current_channel);
+	xil_printf("Channel set to %d\n\r", current_channel);
+}
+
+void SmStart()
+{
+	print("SM started\n\r");
+	monitoring_state = IM_LIVE_START;
+}
+
+
+void SmStop()
+{
+	print("SM stopped\n\r");
+	stop_flag = 1;
+}
+
+u32 GetSMStatus()
+{
+	return monitoring_state;
+}
+
+u32 RunOnce()
+{
+	print("SM started\n\r");
+	monitoring_state = IM_LIVE_START;
+	stop_flag = 1;
+}
+
+void ProcessingMonitor()
+{
+	int i,j;
+	switch(monitoring_state)
+	{
+		case IM_IDLE:
+			break;
+		case IM_LIVE_START:
+			//print("Monitoring...\n\r");
+			if(current_channel == CHANNEL_RAW)
+				AuraDataProviderSetNFrames(n_of_frames_gather*integration_2frames);
+			else if(current_channel == CHANNEL_INT) {
+				AuraDataProviderSetNFrames(n_of_frames_gather*integration);//N_OF_FRAMES_D3_V0
+				sonet_frame_int.payload.ts.unix_time = AXI_TIME_REG_GetTimeSec();
+				sonet_frame_int.payload.ts.n_gtu = AXI_TIME_REG_GetTimeUsec();
+				memcpy(&sonet_frame_int.payload.hv1_ph, dac_data, 6);
+			}
+			monitoring_state = IM_LIVE_CONT1;
+			break;
+		case IM_LIVE_CONT1:
+			//print("s");
+			AuraDataProviderStart();
+			monitoring_state = IM_LIVE_CONT2;
+			break;
+		case IM_LIVE_CONT2:
+			if(AuraDataProviderIsReady()) {
+				print(".");
+				monitoring_state = IM_LIVE_CONT3;
+			}
+			break;
+		case IM_LIVE_CONT3:
+			print("Readout from FIFO...\n\r");
+			if(current_channel == CHANNEL_RAW)
+				ReceiveSpecifiedAmount((u32*)&sonet_frame_raw.payload.frames[0].pixels_fs[0], CHANNEL_RAW, n_of_frames_gather);
+			else if(current_channel == CHANNEL_INT)
+				ReceiveSpecifiedAmount((u32*)&sonet_frame_int.payload.frames[0].pixels_fs[0], CHANNEL_INT, n_of_frames_gather);
+			monitoring_state = IM_LIVE_CONT5;
+			PrintSonetFrames(CHANNEL_INT, n_of_frames_gather);
+			SDstartRecording(integration, AXI_TIME_REG_GetTimeSec(), (char*)&sonet_frame_int, sizeof(sonet_frame_int), &pFile);
+			SDstopRecording(pFile);
+			break;
+		case IM_LIVE_CONT4:
+   			//if(IsLast_c())
+   			//{
+   				print("Filling the packet with art. data\n\r");
+   	//			for(i=0;i<N_OF_FRAMES_D3_V0;i++) {
+   	//				for(j=0;j<N_OF_PIX_FS;j++) {
+   	//					sonet_frame_int.frames[i].pixels_fs[j] = j;
+   	//				}
+   	//				for(j=0;j<N_OF_PIX_SPECTRUM;j++) {
+   	//					sonet_frame_int.frames[i].pixels_spectrum[j] = j;
+   	//				}
+   	//				for(j=0;j<N_OF_PIX_LIMB;j++) {
+   	//					sonet_frame_int.frames[i].pixels_limb[j] = j;
+   	//				}
+   	//			}
+   				if(current_channel == CHANNEL_RAW)
+   					SendFrameUnicanLong(CMD_ID_D1, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
+   				else if(current_channel == CHANNEL_INT)
+   					SendFrameUnicanLong(CMD_ID_D3, &sonet_frame_int, sizeof(DATA_TYPE_SON_D3_V0));
+   				print("Frame UNICAN array sent\n\r");
+   				monitoring_state = IM_LIVE_CONT5;
+   			//}
+			break;
+		case IM_LIVE_CONT5:
+			if(sm_counter++ == 3000000) {
+				monitoring_state = IM_LIVE_START;
+				sm_counter = 0;
+			}
+			if(sm_counter%100000 == 0) {
+				print("%");
+			}
+			if(stop_flag == 1) {
+				stop_flag = 0;
+				sm_counter = 0;
+				monitoring_state = IM_IDLE;
+			}
+			break;
+	}
+}
+
+void Set_n_of_frames_gather(u32 num)
+{
+	n_of_frames_gather = num;
+}
+
+void ProcessingGathering()
+{
+	int i,j;
+	switch(gathering_state)
+	{
+		case GATH_IDLE:
+			break;
+		case GATH_START:
+			print("Gathering...\n\r");
+			if(current_channel == CHANNEL_RAW)
+				AuraDataProviderSetNFrames(n_of_frames_gather*integration_2frames);
+			else if(current_channel == CHANNEL_INT)
+				AuraDataProviderSetNFrames(n_of_frames_gather*integration);
+			gathering_state = GATH_CONT1;
+			break;
+		case GATH_CONT1:
+			print("s");
+			AuraDataProviderStart();
+			gathering_state = GATH_CONT2;
+			break;
+		case GATH_CONT2:
+			if(AuraDataProviderIsReady()) {
+				print(".");
+				gathering_state = GATH_CONT3;
+			}
+			break;
+		case GATH_CONT3:
+			//if(IsLast_c()) {
+				print("Readout from FIFO...\n\r");
+				if(current_channel == CHANNEL_RAW)
+					Receive((u32*)&sonet_frame_raw.payload.frames[0].pixels_fs[0], CHANNEL_RAW);
+				else if(current_channel == CHANNEL_INT)
+					Receive((u32*)&sonet_frame_int.payload.frames[0].pixels_fs[0], CHANNEL_INT);
+				gathering_state = GATH_CONT4;
+			//}
+				PrintSonetFrames(CHANNEL_INT, 1);
+			break;
+		case GATH_CONT4:
+   			//if(IsLast_c())
+   			//{
+   				print("Filling the packet with art. data\n\r");
+   	//			for(i=0;i<N_OF_FRAMES_D3_V0;i++) {
+   	//				for(j=0;j<N_OF_PIX_FS;j++) {
+   	//					sonet_frame_int.frames[i].pixels_fs[j] = j;
+   	//				}
+   	//				for(j=0;j<N_OF_PIX_SPECTRUM;j++) {
+   	//					sonet_frame_int.frames[i].pixels_spectrum[j] = j;
+   	//				}
+   	//				for(j=0;j<N_OF_PIX_LIMB;j++) {
+   	//					sonet_frame_int.frames[i].pixels_limb[j] = j;
+   	//				}
+   	//			}
+   				if(current_channel == CHANNEL_RAW)
+   					SendFrameUnicanLong(CMD_ID_D1, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
+   				else if(current_channel == CHANNEL_INT)
+   					SendFrameUnicanLong(CMD_ID_D3, &sonet_frame_int, sizeof(DATA_TYPE_SON_D3_V0));
+   				print("Frame UNICAN array sent\n\r");
+   				gathering_state = GATH_CONT5;
+   			//}
+			break;
+		case GATH_CONT5:
+			if(sm_counter++ == 1200000) {
+				gathering_state = GATH_START;
+				sm_counter = 0;
+			}
+			if(sm_counter%30000 == 0) {
+				print("%");
+			}
+			if(stop_flag == 1) {
+				stop_flag = 0;
+				sm_counter = 0;
+				gathering_state = GATH_IDLE;
+			}
+			break;
+	}
+}
+
+void PrintSonetFrames(u32 channel, u32 n_frames)
+{
+    int frame, row, col;
+
+    if (channel == CHANNEL_RAW) {
+        xil_printf("=== SONET FRAME RAW (D1) ===\r\n");
+        xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_raw.payload.ts.unix_time, sonet_frame_raw.payload.ts.n_gtu);
+        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_raw.payload.trig_type, sonet_frame_raw.payload.hv1, sonet_frame_raw.payload.hv2, sonet_frame_raw.payload.hv3);
+
+        for (frame = 0; frame < n_frames && frame < N_OF_FRAMES_D1_V0; frame++) {
+            xil_printf("\r\n--- Frame %d ---\r\n", frame);
+
+            xil_printf("pixels_fs:\r\n");
+            for (row = 0; row < N_OF_ROWS_FS; row++) {
+                for (col = 0; col < N_OF_COL_FS; col++) {
+                    xil_printf("%04x\t", sonet_frame_raw.payload.frames[frame].pixels_fs[row * N_OF_COL_FS + col]);
+                }
+                xil_printf("\r\n");
+            }
+
+            xil_printf("\r\npixels_limb:\t");
+            for (col = 0; col < N_OF_PIX_LIMB; col++) {
+                xil_printf("%04x\t", sonet_frame_raw.payload.frames[frame].pixels_limb[col]);
+            }
+
+            xil_printf("\r\npixels_spectrum:\t");
+            for (col = 0; col < N_OF_PIX_SPECTRUM; col++) {
+                xil_printf("%04x\t", sonet_frame_raw.payload.frames[frame].pixels_spectrum[col]);
+            }
+            xil_printf("\r\n");
+        }
+    }
+    else if (channel == CHANNEL_INT) {
+        xil_printf("=== SONET FRAME INT (D3) ===\r\n");
+        xil_printf("Unix Time: %lu, GTU: %lu\r\n", sonet_frame_int.payload.ts.unix_time, sonet_frame_int.payload.ts.n_gtu);
+        xil_printf("Trig: %d, HV: %d %d %d\r\n", sonet_frame_int.payload.trig_type, sonet_frame_int.payload.hv1_ph, sonet_frame_int.payload.hv2_sp, sonet_frame_int.payload.hv3_limb);
+
+        for (frame = 0; frame < n_frames && frame < N_OF_FRAMES_D3_V0; frame++) {
+            xil_printf("\r\n--- Frame %d ---\r\n", frame);
+
+            xil_printf("pixels_fs:\r\n");
+            for (row = 0; row < N_OF_ROWS_FS; row++) {
+                for (col = 0; col < N_OF_COL_FS; col++) {
+                    // Используем %08x, так как здесь данные типа u32
+                    xil_printf("%07x\t", sonet_frame_int.payload.frames[frame].pixels_fs[row * N_OF_COL_FS + col]);
+                }
+                xil_printf("\r\n");
+            }
+
+            xil_printf("\r\npixels_limb:\t");
+            for (col = 0; col < N_OF_PIX_LIMB; col++) {
+                xil_printf("%07x\t", sonet_frame_int.payload.frames[frame].pixels_limb[col]);
+            }
+
+            xil_printf("\r\npixels_spectrum:\t");
+            for (col = 0; col < N_OF_PIX_SPECTRUM; col++) {
+                xil_printf("%07x\t", sonet_frame_int.payload.frames[frame].pixels_spectrum[col]);
+            }
+            xil_printf("\r\n");
+        }
+    } else {
+        xil_printf("ERROR: Unknown channel parameter.\r\n");
+    }
+}
+
+void SetIntegration(u32* p)
+{
+	integration = p[3];
+	XIntegrator_Set_N_ADDS(&integrator, integration);
+	xil_printf("Integration set to %d\n\r", integration);
+}
+
+
+void SetIntegration_2frames(u32* p)
+{
+	integration_2frames = p[3];
+	XIntegrator_2frames_Set_N_ADDS(&integrator_2frames, integration_2frames);
+	xil_printf("Integration_2frames set to %d\n\r", integration_2frames);
+}
+
+void WriteToMCP4728_ab(u16* p)
+{
+	//u16 * dac_data;
+	//dac_data = &p[5];
+	//dac_data[0] = (1<<12)-1;
+	//dac_data[1] = (1<<11)-1;
+	//dac_data[2] = (1<<10)-1;
+	//dac_data[3] = (1<<12)-1;
+	dac_data[0] = p[5] & 0xFFF;
+	dac_data[1] = p[6] & 0xFFF;
+	dac_data[2] = p[7] & 0xFFF;
+	xil_printf("dac_data[0]=%d\n\r", dac_data[0]);
+	xil_printf("dac_data[1]=%d\n\r", dac_data[1]);
+	xil_printf("dac_data[2]=%d\n\r", dac_data[2]);
+	WriteToMCP4728(dac_data);
+}
+
+void EnPerlier(u32* p)
+{
+	AuraDataProviderEnPerlier(p[3]);
+}
+
+void memcpy2flash_update(u8* data, int offset, int size)
+{
+	memcpy(flash_update+offset, data, size);
+}
+
+u16 calc_unican_crc16_2048b()
+{
+	return unican_crc16(flash_update, 2048);
+}
+
+
+void FlashWrite_fw(u32 address, u32 byteCount)
+{
+	xil_printf("FlashWrite_fw: flash_address_fw_write_offset=0x%08x\n\r", flash_address_fw_write_offset);
+	FlashWrite_ab(flash_address_fw_write_offset + address, flash_update, byteCount);
+}
+
+
+void FlashWrite_fw_zeros(u32 address, u32 byteCount)
+{
+	memset(flash_update, 0, 2048);
+	FlashWrite_ab(address, flash_update, byteCount);
+}
+
+void FlashErase_ab_cmd(u16* p, int type)
+{
+	FlashErase_ab(((u32)p[6])<<8 /*Address*/, ((u32)p[7])<<8 /*ByteCount*/, type);
+}
+
+void Flash_set_global_offset(u32* p)
+{
+	flash_address_fw_write_offset = ((u32)p[3]);
+	xil_printf("flash_address_fw_write_offset=0x%08x\n\r", flash_address_fw_write_offset);
+}
+
+void InitIntegrator();
+void InitIntegrator()
+{
+	int status;
+	status = XIntegrator_Initialize(&integrator, XPAR_INTEGRATOR_0_DEVICE_ID);
+	XIntegrator_Set_N_ADDS(&integrator, N_DEFAULT_INTEGRATION);
+	XIntegrator_Set_K_TLAST(&integrator, 1);
+	XIntegrator_EnableAutoRestart(&integrator);
+	XIntegrator_Start(&integrator);
+}
+
+void InitIntegrator_2frames();
+void InitIntegrator_2frames()
+{
+	int status;
+	status = XIntegrator_2frames_Initialize(&integrator_2frames, XPAR_INTEGRATOR_2FRAMES_0_DEVICE_ID);
+	XIntegrator_2frames_Set_N_ADDS(&integrator_2frames, N_DEFAULT_INTEGRATION_2FRAMES);
+	XIntegrator_2frames_EnableAutoRestart(&integrator_2frames);
+	XIntegrator_2frames_Start(&integrator_2frames);
+}
+
+void decode_can_time(u32 *can_data)
+{
+	print("Time acceepted\n\r");
+	AXI_TIME_REG_SetTimeSec(can_data[3]);
+}
+
+/* Состояние для чтения файлов по CAN */
+static uint32_t g_current_read_dir = 0;
+static uint32_t g_current_read_file = 0;
+static FIL* g_current_read_desc = NULL;
+
+void SetCurrentDir(u32* RxFrame)
+{
+    // Значение параметра лежит во вторых 4 байтах данных (RxFrame[3])
+    g_current_read_dir = RxFrame[3];
+    xil_printf("Current read dir set to: %lu\n\r", g_current_read_dir);
+}
+
+// Команда 0x0063: Задать текущий файл
+void SetCurrentFile(u32* RxFrame)
+{
+    // RxFrame[2] содержит время UNIX (младшие байты), RxFrame[3] - расширение (мс)
+    // В зависимости от того, как вы склеиваете имя, здесь может быть адаптация.
+    // Если по протоколу RxFrame[3] - это UNIX_TIME:
+    uint32_t unix_time = RxFrame[3];
+
+    g_current_read_file = unix_time;
+
+    // Если был открыт предыдущий файл - закрываем его
+    if (g_current_read_desc != NULL) {
+        SDstopRecording(g_current_read_desc);
+        g_current_read_desc = NULL;
+    }
+
+    // Открываем новый файл для чтения
+    int res = SDstartReading(g_current_read_dir, g_current_read_file, NULL, 0, &g_current_read_desc);
+    if (res == SD_OK) {
+        xil_printf("File %lu opened successfully.\n\r", g_current_read_file);
+    } else {
+        xil_printf("Failed to open file %lu (Error: %d).\n\r", g_current_read_file, res);
+    }
+}
+
+void GetFileFragment(u32* RxFrame)
+{
+    u32 offset = RxFrame[3];
+    uint32_t bytes_read = 0;
+    File_fragment fragment;
+
+    // Очищаем структуру нулями
+    memset(&fragment, 0, sizeof(File_fragment));
+
+    // Заполняем метаданные фрагмента
+    fragment.file_numerical_name = g_current_read_file;
+    fragment.file_offset = offset;
+
+    // Читаем данные
+    if (g_current_read_desc != NULL) {
+        int res = SDcontinueReading(g_current_read_desc,
+                                    (char*)fragment.data,
+                                    FILE_FRAGMENT_SIZE,
+                                    offset,
+                                    &bytes_read);
+
+        if (res == SD_OK) {
+            fragment.fragment_size = bytes_read;
+        } else {
+            fragment.fragment_size = 0;
+        }
+    }
+
+    // Логика маркера EOF: если прочитали меньше максимума - это конец
+    if (bytes_read < FILE_FRAGMENT_SIZE) {
+        fragment.is_last_record = 1; // Последний кусок (или пустой хвост)
+    } else {
+        fragment.is_last_record = 0; // Есть еще данные
+    }
+
+    // Считаем РЕАЛЬНЫЙ размер: 12 байт заголовка структуры + прочитанные байты
+    u32 payload_len = 12 + bytes_read;
+
+    // Округляем размер вверх до кратного 4 (добавляя от 0 до 3 байт)
+    if (payload_len % 4 != 0) {
+        payload_len += 4 - (payload_len % 4);
+    }
+
+    // Отправляем ровно тот кусок, который нужен
+    SendFrameUnicanLong(ID_FILE_FRAGMENT, (u8*)&fragment, payload_len);
+}
+
+// Команда 0x0060: Получить свободное место на eMMC
+void GetEmmcFreeSpace(void)
+{
+    uint32_t mb_free = 0;
+    if (SDgetFreeSpace(&mb_free) == SD_OK) {
+        // Отправляем ответ по CAN коротким сообщением (4 байта полезной нагрузки = uint32_t)
+        SendFrameUnicanShort(CMD_GET_EMMC_FREE_SPACE, (u8*)&mb_free, 4);
+        xil_printf("EMMC Free space: %lu MB\n\r", mb_free);
+    } else {
+        xil_printf("ERROR: Failed to get free space\n\r");
+    }
+}
+
+// Команда 0x0065: Удалить файл
+void RemoveFile(u32* RxFrame)
+{
+    // Как и в команде 0x63, ожидаем, что имя файла (unix_time) передается в RxFrame[3]
+    uint32_t filename = RxFrame[3];
+
+    // Защита: если файл, который мы хотим удалить, сейчас читается - принудительно закрываем его
+    if (g_current_read_desc != NULL && g_current_read_file == filename) {
+        SDstopRecording(g_current_read_desc);
+        g_current_read_desc = NULL;
+    }
+
+    int res = SDremove(g_current_read_dir, filename);
+    if (res == SD_OK) {
+        xil_printf("File %lu deleted successfully from dir %lu.\n\r", filename, g_current_read_dir);
+    } else {
+        xil_printf("Failed to delete file %lu (Error: %d).\n\r", filename, res);
+    }
+}
+
+// Команда 0x0066: Удалить все научные данные
+void RemoveAllSciData(void)
+{
+    // Защита: закрываем текущий открытый файл
+    if (g_current_read_desc != NULL) {
+        SDstopRecording(g_current_read_desc);
+        g_current_read_desc = NULL;
+    }
+
+    int res = SDremoveAllDirs();
+    if (res == SD_OK) {
+        xil_printf("All SCI data directories removed successfully.\n\r");
+    } else {
+        xil_printf("Failed to remove all SCI data (Error: %d).\n\r", res);
+    }
+}
+
+// Команда 0x0062: Выдача листинга каталога
+void GetListing(u32* RxFrame)
+{
+    // Имя директории (или 0 для корня) передается во вторых 4 байтах
+    uint32_t dir_name = RxFrame[3];
+    uint32_t list_size = 0;
+    FIL* desc = NULL;
+    int res;
+
+    xil_printf("Generating listing for dir: %lu... \n\r", dir_name);
+
+    // 1. Генерируем актуальный файл листинга на SD
+    if (dir_name == 0) {
+        res = SDgenerateListingRoot();
+    } else {
+        res = SDgenerateListing4dir(dir_name);
+    }
+
+    if (res != SD_OK) {
+        xil_printf("ERROR: Failed to generate listing (Code: %d)\n\r", res);
+        return;
+    }
+
+    // 2. Открываем сгенерированный файл для чтения
+    res = SDopenListing(dir_name, &list_size, &desc);
+    if (res != SD_OK) {
+        xil_printf("ERROR: Failed to open listing file (Code: %d)\n\r", res);
+        return;
+    }
+
+    // 3. Читаем записи порциями и отправляем в CAN
+    SD_ListingItem_t item;
+    uint32_t pos = 0;
+    uint32_t bytes_read = 0;
+    Listing_record record;
+
+    while (pos < list_size) {
+        res = SDcontinueReading(desc, (char*)&item, sizeof(SD_ListingItem_t), pos, &bytes_read);
+
+        if (res == SD_OK && bytes_read == sizeof(SD_ListingItem_t)) {
+            // Очищаем и заполняем структуру ответа
+            memset(&record, 0, sizeof(Listing_record));
+
+            // Перекладываем данные
+            record.file_numerical_name = item.name_val;
+            record.file_size = item.size_val;
+            record.is_last_record = 0; // Явно указываем, что это не конец списка
+
+            // Отправляем пакет. Размер = общий размер структуры МИНУС 2 байта CRC
+            SendFrameUnicanLong(ID_DIR_LISTING, (u8*)&record, sizeof(Listing_record));
+
+            pos += sizeof(SD_ListingItem_t);
+        } else {
+            break; // Выход при ошибке чтения
+        }
+    }
+
+    // 4. Закрываем файл листинга (освобождаем дескриптор)
+    SDstopRecording(desc);
+
+    // 5. Отправляем маркер конца листинга (EOF)
+    memset(&record, 0, sizeof(Listing_record));
+
+    record.file_numerical_name = 0;
+    record.file_size = 0;
+    record.is_last_record = 1; // Устанавливаем маркер окончания!
+
+    SendFrameUnicanLong(ID_DIR_LISTING, (u8*)&record, sizeof(Listing_record));
+
+    xil_printf("Listing sent successfully.\n\r");
+}
+
+// Команда 0x0067: Создать тестовый паттерн-файл
+void CreateTestFile(u32* RxFrame)
+{
+    // Размер файла передается в качестве аргумента во вторых 4 байтах
+    uint32_t file_size = RxFrame[3];
+
+    // Имя файла берем из текущего аппаратного времени
+    uint32_t unix_time = AXI_TIME_REG_GetTimeSec();
+
+    xil_printf("\n\r[*] CAN Command: Create Test File...\n\r");
+    xil_printf("    Dir:  %lu\n\r", g_current_read_dir);
+    xil_printf("    Name: %lu\n\r", unix_time);
+    xil_printf("    Size: %lu bytes\n\r", file_size);
+
+    // Вызываем функцию создания файла (шаг инкремента паттерна = 1)
+    int res = SDcreatePatternFile(g_current_read_dir, unix_time, file_size, 1);
+
+    if (res == SD_OK) {
+        xil_printf("[+] Test file created successfully!\n\r");
+    } else {
+        xil_printf("[-] ERROR: Failed to create test file (Code: %d).\n\r", res);
+    }
+}
+
+
+
+==================================================
+Файл: sd.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+/******************************************************************************
+* Copyright (c) 2012 - 2020 Xilinx, Inc.  All rights reserved.
+* SPDX-License-Identifier: MIT
+******************************************************************************/
+
+/*****************************************************************************/
+/**
+*
+* @file sd.c
+*
+* Contains code for the SD card FLASH functionality.
+*
+* <pre>
+* MODIFICATION HISTORY:
+*
+* Ver	Who	Date		Changes
+* ----- ---- -------- -------------------------------------------------------
+* 1.00a jz	04/28/11 Initial release
+* 7.00a kc  10/18/13 Integrated SD/MMC driver
+* 12.00a ssc 12/11/14 Fix for CR# 839182
+*
+* </pre>
+*
+* @note
+*
+******************************************************************************/
+
+/***************************** Include Files *********************************/
+#include "xparameters.h"
+
+
+#if defined(XPAR_PS7_SD_0_S_AXI_BASEADDR) || defined(XPAR_XSDPS_0_BASEADDR)
+
+#ifndef XPAR_PS7_SD_0_S_AXI_BASEADDR
+#define XPAR_PS7_SD_0_S_AXI_BASEADDR XPAR_XSDPS_0_BASEADDR
+#endif
+
+#include "xstatus.h"
+
+#include "ff.h"
+#include "sd.h"
+
+
+
+static FIL fil;		/* File object */
+static FATFS fatfs;
+static char buffer[32];
+static char *boot_file = buffer;
+
+
+
+/******************************************************************************/
+/**
+*
+* This function copies a memory region to another memory region
+*
+* @param 	s1 is starting address for destination
+* @param 	s2 is starting address for the source
+* @param 	n is the number of bytes to copy
+*
+* @return	Starting address for destination
+*
+****************************************************************************/
+void *(memcpy_rom)(void * s1, const void * s2, u32 n)
+{
+	char *dst = (char *)s1;
+	const char *src = (char *)s2;
+
+	/*
+	 * Loop and copy
+	 */
+	while (n-- != 0)
+		*dst++ = *src++;
+	return s1;
+}
+/******************************************************************************/
+/**
+*
+* This function copies a string to another, the source string must be null-
+* terminated.
+*
+* @param 	Dest is starting address for the destination string
+* @param 	Src is starting address for the source string
+*
+* @return	Starting address for the destination string
+*
+****************************************************************************/
+char *strcpy_rom(char *Dest, const char *Src)
+{
+	unsigned i;
+	for (i=0; Src[i] != '\0'; ++i)
+		Dest[i] = Src[i];
+	Dest[i] = '\0';
+	return Dest;
+}
+
+
+
+
+
+int get_file_size(char* filename) {
+	//FATFS fs;
+
+	FRESULT res;
+	UINT bytes_read;
+	char buffer[100];
+
+//	// Монтирование диска (если еще не сделано)
+//	res = f_mount(&fatfs, "0:/", 1); // "0:/" — номер логического диска
+//	if (res != FR_OK) {
+//		xil_printf("Mount failed\n\r");
+//		return;
+//	}
+
+	// Открытие файла BOOT.bin
+	res = f_open(&fil, filename, FA_READ);
+	if (res != FR_OK) {
+		xil_printf("File open failed\n\r");
+		return;
+	}
+
+	// Получение размера файла
+	DWORD file_size = f_size(&fil);
+	xil_printf("Size of %s: %lu bytes\n\r", filename, (unsigned long)file_size);
+
+	// Закрытие файла
+	f_close(&fil);
+
+	return file_size;
+}
+
+
+void read_file_ab(char* filename, u32 offset, u32 size, char* dest_addr)
+{
+	FRESULT rc;	 /* Result code */
+	UINT br;
+
+	FRESULT res;
+	//UINT bytes_read;
+	//char buffer[100];
+
+//	// Монтирование диска (если еще не сделано)
+//	res = f_mount(&fatfs, "0:/", 1); // "0:/" — номер логического диска
+//	if (res != FR_OK) {
+//		xil_printf("Mount failed\n\r");
+//		return;
+//	}
+
+	// Открытие файла BOOT.bin
+	res = f_open(&fil, filename, FA_READ);
+	if (res != FR_OK) {
+		xil_printf("File open failed\n\r");
+		return;
+	}
+
+	rc = f_lseek(&fil, offset);
+	if (rc) {
+		xil_printf("SD: Unable to seek to %d\n", offset);
+		return;
+	}
+
+	rc = f_read(&fil, (void*)dest_addr, size, &br);
+	//xil_printf("Read %d", br);
+	print(".");
+
+	f_close(&fil);
+}
+
+
+void MountFS_ab(char* device_str)
+{
+	FRESULT res;
+	//UINT bytes_read;
+	//char buffer[100];
+	print("MountFS_ab():\n\r");
+	// Монтирование диска (если еще не сделано)
+	res = f_mount(&fatfs, device_str/*"0:/"*/, 1); // "0:/" — номер логического диска
+	if (res != FR_OK) {
+		xil_printf("Mount failed\n\r");
+		return;
+	}
+
+	xil_printf("BOOT.bin size = %d\n\r", get_file_size("BOOT.bin"));
+	xil_printf("b000.bin size = %d\n\r", get_file_size("b000.bin"));
+}
+
+#endif
+
+
+
+
+
+==================================================
+Файл: sd_sci_data.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     Scientific Data SD Card Interface Implementation
+ */
+
+#include "sd_sci_data.h"
+#include <string.h>
+
+/* --- Static Memory & State --- */
+static FIL g_file_pool[MAX_OPEN_FILES];
+static uint8_t g_file_pool_used[MAX_OPEN_FILES] = {0};
+
+static uint64_t g_free_space_bytes = 0;
+static uint8_t g_space_initialized = 0;
+
+static uint32_t g_current_dir = 0xFFFFFFFF;
+static uint32_t g_files_in_dir = 0;
+
+
+/* --- Internal String & Path Helpers (No sprintf) --- */
+
+/* Reverses a string in place */
+static void str_reverse(char* str, int len) {
+    int i = 0, j = len - 1;
+    while (i < j) {
+        char temp = str[i];
+        str[i] = str[j];
+        str[j] = temp;
+        i++; j--;
+    }
+}
+
+/* Converts uint32 to string with zero padding (e.g., 8 zeros) */
+static int u32_to_str_pad(uint32_t val, char* buf, int pad_len) {
+    int i = 0;
+    if (val == 0) {
+        buf[i++] = '0';
+    } else {
+        while (val > 0) {
+            buf[i++] = (val % 10) + '0';
+            val /= 10;
+        }
+    }
+    while (i < pad_len) {
+        buf[i++] = '0';
+    }
+    str_reverse(buf, i);
+    buf[i] = '\0';
+    return i;
+}
+
+/* Builds directory path: "1:/00000001" */
+static void BuildDirPath(uint32_t dir_name, char* path) {
+    int i = 0;
+    path[i++] = '1'; path[i++] = ':'; path[i++] = '/';
+    u32_to_str_pad(dir_name, &path[i], 8); /* 8 digits for directory */
+}
+
+/* Builds file path: "1:/00000001/1234567.890" */
+static void BuildFilePath(uint32_t dir_name, uint32_t filename, char* path) {
+    BuildDirPath(dir_name, path);
+    int i = 0;
+    while (path[i] != '\0') i++;
+    path[i++] = '/';
+
+    uint32_t name_part = filename / 1000;
+    uint32_t ext_part = filename % 1000;
+
+    i += u32_to_str_pad(name_part, &path[i], 7);
+    path[i++] = '.';
+    i += u32_to_str_pad(ext_part, &path[i], 3);
+    path[i] = '\0';
+}
+
+/* Parses string "1234567.890" back to uint32_t */
+static uint32_t ParseFilenameToU32(const char* fname) {
+    uint32_t val = 0;
+    for (int i = 0; fname[i] != '\0'; i++) {
+        if (fname[i] >= '0' && fname[i] <= '9') {
+            val = val * 10 + (fname[i] - '0');
+        }
+    }
+    return val;
+}
+
+/* --- Internal Logic Helpers --- */
+
+static FIL* AllocateDescriptor(void) {
+    for (int i = 0; i < MAX_OPEN_FILES; i++) {
+        if (!g_file_pool_used[i]) {
+            g_file_pool_used[i] = 1;
+            return &g_file_pool[i];
+        }
+    }
+    return NULL;
+}
+
+static void FreeDescriptor(FIL* descriptor) {
+    if (!descriptor) return;
+    for (int i = 0; i < MAX_OPEN_FILES; i++) {
+        if (&g_file_pool[i] == descriptor) {
+            g_file_pool_used[i] = 0;
+            break;
+        }
+    }
+}
+
+static int CheckFreeSpace(uint32_t required_bytes) {
+    if (!g_space_initialized) {
+        FATFS *fs;
+        DWORD fre_clust;
+        if (f_getfree(SD_LOGICAL_DRIVE, &fre_clust, &fs) != FR_OK) return SD_ERR_FILE_SYS;
+        g_free_space_bytes = (uint64_t)fre_clust * fs->csize * 512ULL;
+        g_space_initialized = 1;
+    }
+    if (g_free_space_bytes < required_bytes) return SD_ERR_NO_SPACE;
+    return SD_OK;
+}
+
+static void UpdateFileCount(uint32_t dir_name, const char* dir_path) {
+    DIR dir;
+    FILINFO fno;
+    uint32_t count = 0;
+
+    if (f_opendir(&dir, dir_path) == FR_OK) {
+        while (f_readdir(&dir, &fno) == FR_OK && fno.fname[0] != 0) {
+            if (!(fno.fattrib & AM_DIR)) count++;
+        }
+        f_closedir(&dir);
+    }
+    g_current_dir = dir_name;
+    g_files_in_dir = count;
+}
+
+
+/* --- Public API Implementation --- */
+
+int SDstartRecording(uint32_t dir_name, uint32_t filename, char* data, uint32_t num_bytes, FIL** descriptor) {
+    if (!descriptor) return SD_ERR_INVALID_PARAM;
+    *descriptor = NULL;
+
+    int space_stat = CheckFreeSpace(num_bytes);
+    if (space_stat != SD_OK) return space_stat;
+
+    char dir_path[20];
+    BuildDirPath(dir_name, dir_path);
+
+    /* Create dir if not exists */
+    if (f_stat(dir_path, NULL) == FR_NO_FILE) {
+        if (f_mkdir(dir_path) != FR_OK) return SD_ERR_FILE_SYS;
+    }
+
+    if (g_current_dir != dir_name) {
+        UpdateFileCount(dir_name, dir_path);
+    }
+    if (g_files_in_dir >= MAX_FILES_PER_DIR) return SD_ERR_DIR_FULL;
+
+    FIL* file = AllocateDescriptor();
+    if (!file) return SD_ERR_NO_DESC;
+
+    char file_path[32];
+    BuildFilePath(dir_name, filename, file_path);
+
+    if (f_open(file, file_path, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
+        FreeDescriptor(file);
+        return SD_ERR_FILE_SYS;
+    }
+
+    UINT bw;
+    if (f_write(file, data, num_bytes, &bw) != FR_OK || bw != num_bytes) {
+        f_close(file);
+        FreeDescriptor(file);
+        return SD_ERR_IO;
+    }
+
+    g_free_space_bytes -= num_bytes;
+    g_files_in_dir++;
+    *descriptor = file;
+    return SD_OK;
+}
+
+int SDcontinueRecording(FIL* descriptor, char* data, uint32_t num_bytes) {
+    if (!descriptor) return SD_ERR_INVALID_PARAM;
+    int space_stat = CheckFreeSpace(num_bytes);
+    if (space_stat != SD_OK) return space_stat;
+
+    UINT bw;
+    if (f_write(descriptor, data, num_bytes, &bw) != FR_OK || bw != num_bytes) {
+        return SD_ERR_IO;
+    }
+    g_free_space_bytes -= num_bytes;
+    return SD_OK;
+}
+
+int SDstopRecording(FIL* descriptor) {
+    if (!descriptor) return SD_ERR_INVALID_PARAM;
+    f_close(descriptor);
+    FreeDescriptor(descriptor);
+    return SD_OK;
+}
+
+int SDstartReading(uint32_t dir_name, uint32_t filename, char* data, uint32_t num_bytes, FIL** descriptor) {
+    if (!descriptor) return SD_ERR_INVALID_PARAM;
+    *descriptor = NULL;
+
+    FIL* file = AllocateDescriptor();
+    if (!file) return SD_ERR_NO_DESC;
+
+    char file_path[32];
+    BuildFilePath(dir_name, filename, file_path);
+
+    if (f_open(file, file_path, FA_READ) != FR_OK) {
+        FreeDescriptor(file);
+        return SD_ERR_NOT_FOUND;
+    }
+
+    UINT br;
+    if (f_read(file, data, num_bytes, &br) != FR_OK || br != num_bytes) {
+        f_close(file);
+        FreeDescriptor(file);
+        return SD_ERR_IO;
+    }
+
+    *descriptor = file;
+    return SD_OK;
+}
+
+int SDcontinueReading(FIL* descriptor, char* data, uint32_t num_bytes, uint32_t pos, uint32_t* bytes_read)
+{
+    if (!descriptor) return SD_ERR_INVALID_PARAM;
+    if (bytes_read) *bytes_read = 0;
+
+    if (f_lseek(descriptor, pos) != FR_OK) return SD_ERR_FILE_SYS;
+
+    UINT br;
+    if (f_read(descriptor, data, num_bytes, &br) != FR_OK) {
+        return SD_ERR_IO;
+    }
+
+    if (bytes_read) *bytes_read = br; // Передаем реальное количество прочитанных байт
+    return SD_OK;
+}
+
+int SDremove(uint32_t dir_name, uint32_t filename) {
+    char file_path[32];
+    BuildFilePath(dir_name, filename, file_path);
+
+    FILINFO fno;
+    if (f_stat(file_path, &fno) == FR_OK) {
+        g_free_space_bytes += fno.fsize; /* Recover space cache */
+    } else {
+        return SD_ERR_NOT_FOUND;
+    }
+
+    if (f_unlink(file_path) != FR_OK) return SD_ERR_FILE_SYS;
+
+    if (g_current_dir == dir_name && g_files_in_dir > 0) {
+        g_files_in_dir--;
+    }
+    return SD_OK;
+}
+
+int SDgenerateListing4dir(uint32_t dir_name) {
+    DIR dir;
+    FILINFO fno;
+    char dir_path[20];
+    char list_path[32];
+
+    BuildDirPath(dir_name, dir_path);
+    if (f_opendir(&dir, dir_path) != FR_OK) return SD_ERR_NOT_FOUND;
+
+    /* list_path = "1:/00000001/LISTING.BIN" */
+    int i = 0;
+    while(dir_path[i] != '\0') { list_path[i] = dir_path[i]; i++; }
+    const char* suffix = "/LISTING.BIN";
+    for(int j=0; suffix[j] != '\0'; j++) { list_path[i++] = suffix[j]; }
+    list_path[i] = '\0';
+
+    FIL list_file;
+    if (f_open(&list_file, list_path, FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
+        f_closedir(&dir);
+        return SD_ERR_FILE_SYS;
+    }
+
+    SD_ListingItem_t item;
+    UINT bw;
+    while (f_readdir(&dir, &fno) == FR_OK && fno.fname[0] != 0) {
+        if (!(fno.fattrib & AM_DIR)) {
+            /* Skip LISTING.BIN itself */
+            if (fno.fname[0] == 'L') continue;
+
+            item.name_val = ParseFilenameToU32(fno.fname);
+            item.size_val = fno.fsize;
+            f_write(&list_file, &item, sizeof(item), &bw);
+        }
+    }
+    f_close(&list_file);
+    f_closedir(&dir);
+    return SD_OK;
+}
+
+int SDgenerateListingRoot(void) {
+    DIR dir;
+    FILINFO fno;
+
+    if (f_opendir(&dir, SD_LOGICAL_DRIVE) != FR_OK) return SD_ERR_NOT_FOUND;
+
+    FIL list_file;
+    if (f_open(&list_file, "1:/LISTING.BIN", FA_CREATE_ALWAYS | FA_WRITE) != FR_OK) {
+        f_closedir(&dir);
+        return SD_ERR_FILE_SYS;
+    }
+
+    SD_ListingItem_t item;
+    UINT bw;
+    while (f_readdir(&dir, &fno) == FR_OK && fno.fname[0] != 0) {
+        if (fno.fattrib & AM_DIR) {
+            item.name_val = ParseFilenameToU32(fno.fname);
+            item.size_val = 0; /* Directories don't have file size */
+            f_write(&list_file, &item, sizeof(item), &bw);
+        }
+    }
+    f_close(&list_file);
+    f_closedir(&dir);
+    return SD_OK;
+}
+
+int SDopenListing(uint32_t dir_name, uint32_t* size, FIL** descriptor) {
+    if (!descriptor || !size) return SD_ERR_INVALID_PARAM;
+    *descriptor = NULL;
+
+    char list_path[32];
+    if (dir_name == 0) {
+        list_path[0]='1'; list_path[1]=':'; list_path[2]='/';
+        list_path[3]='L'; list_path[4]='I'; list_path[5]='S';
+        list_path[6]='T'; list_path[7]='I'; list_path[8]='N';
+        list_path[9]='G'; list_path[10]='.'; list_path[11]='B';
+        list_path[12]='I'; list_path[13]='N'; list_path[14]='\0';
+    } else {
+        BuildDirPath(dir_name, list_path);
+        int i = 0;
+        while(list_path[i] != '\0') i++;
+        const char* suffix = "/LISTING.BIN";
+        for(int j=0; suffix[j] != '\0'; j++) { list_path[i++] = suffix[j]; }
+        list_path[i] = '\0';
+    }
+
+    FILINFO fno;
+    if (f_stat(list_path, &fno) != FR_OK) return SD_ERR_NOT_FOUND;
+    *size = fno.fsize;
+
+    FIL* file = AllocateDescriptor();
+    if (!file) return SD_ERR_NO_DESC;
+
+    if (f_open(file, list_path, FA_READ) != FR_OK) {
+        FreeDescriptor(file);
+        return SD_ERR_FILE_SYS;
+    }
+
+    *descriptor = file;
+    return SD_OK;
+}
+
+int SDremoveAllDirs(void) {
+    DIR root_dir, sub_dir;
+    FILINFO root_fno, sub_fno;
+    char path_buf[64];
+
+    if (f_opendir(&root_dir, SD_LOGICAL_DRIVE) != FR_OK) return SD_ERR_NOT_FOUND;
+
+    while (f_readdir(&root_dir, &root_fno) == FR_OK && root_fno.fname[0] != 0) {
+        if (root_fno.fattrib & AM_DIR) {
+            /* Open Sub-directory */
+            int i = 0;
+            path_buf[i++]='1'; path_buf[i++]=':'; path_buf[i++]='/';
+            for(int j=0; root_fno.fname[j]!='\0'; j++) path_buf[i++] = root_fno.fname[j];
+            path_buf[i] = '\0';
+
+            if (f_opendir(&sub_dir, path_buf) == FR_OK) {
+                while (f_readdir(&sub_dir, &sub_fno) == FR_OK && sub_fno.fname[0] != 0) {
+                    if (!(sub_fno.fattrib & AM_DIR)) {
+                        /* Delete file inside */
+                        char file_path[64];
+                        int k = 0;
+                        while(path_buf[k] != '\0') { file_path[k] = path_buf[k]; k++; }
+                        file_path[k++] = '/';
+                        for(int j=0; sub_fno.fname[j]!='\0'; j++) file_path[k++] = sub_fno.fname[j];
+                        file_path[k] = '\0';
+                        f_unlink(file_path);
+                    }
+                }
+                f_closedir(&sub_dir);
+            }
+            /* Delete empty directory */
+            f_unlink(path_buf);
+        }
+    }
+    f_closedir(&root_dir);
+
+    /* Reset counters */
+    g_current_dir = 0xFFFFFFFF;
+    g_files_in_dir = 0;
+    g_space_initialized = 0; /* Force recalculation next time */
+
+    return SD_OK;
+}
+
+int SDgetFreeSpace(uint32_t* mb_free) {
+    if (!mb_free) return SD_ERR_INVALID_PARAM;
+
+    // Передаем 0, так как нам не нужно резервировать место, а нужно только
+    // инициализировать кэш g_free_space_bytes, если это еще не сделано.
+    int space_stat = CheckFreeSpace(0);
+    if (space_stat != SD_OK) return space_stat;
+
+    // Переводим байты в Мегабайты
+    *mb_free = (uint32_t)(g_free_space_bytes / (1024 * 1024));
+    return SD_OK;
+}
+
+
+void SDlibTest(void) {
+    int res;
+    FIL* desc = NULL;
+
+    /* Буферы для записи порциями */
+    char write_chunk1[] = "[CHUNK_1: START] ";
+    char write_chunk2[] = "[CHUNK_2: MIDDLE] ";
+    char write_chunk3[] = "[CHUNK_3: END]";
+
+    /* Буфер для чтения (с запасом) */
+    char read_buf[64];
+    uint32_t list_size = 0;
+
+    xil_printf("\r\n========================================\r\n");
+    xil_printf("      STARTING SD_SCI_DATA TEST\r\n");
+    xil_printf("========================================\r\n");
+
+    /* ------------------------------------------------------------------
+     * 1. ЗАПИСЬ ДАННЫХ
+     * ------------------------------------------------------------------ */
+    xil_printf("\r\n--- 1. Testing WRITE operations ---\r\n");
+
+    /* Директория 100, Файл 1741000.001 (запись в 3 порции) */
+    xil_printf("Writing Dir: 100, File: 1741000001 in 3 chunks... ");
+    res = SDstartRecording(100, 1741000001, write_chunk1, 17, &desc);
+    if (res == SD_OK) {
+        SDcontinueRecording(desc, write_chunk2, 18);
+        SDcontinueRecording(desc, write_chunk3, 14);
+        SDstopRecording(desc);
+        xil_printf("OK\r\n");
+    } else {
+        xil_printf("FAILED (Error: %d)\r\n", res);
+    }
+
+    /* Директория 100, Файл 1741000.002 (запись в 1 порцию) */
+    xil_printf("Writing Dir: 100, File: 1741000002... ");
+    res = SDstartRecording(100, 1741000002, "FILE_2_DATA", 11, &desc);
+    if (res == SD_OK) {
+        SDstopRecording(desc);
+        xil_printf("OK\r\n");
+    } else {
+        xil_printf("FAILED (Error: %d)\r\n", res);
+    }
+
+    /* Директория 200, Файл 1742000.001 (создание новой директории) */
+    xil_printf("Writing Dir: 200, File: 1742000001 (New Dir)... ");
+    res = SDstartRecording(200, 1742000001, "DIR_2_DATA", 10, &desc);
+    if (res == SD_OK) {
+        SDstopRecording(desc);
+        xil_printf("OK\r\n");
+    } else {
+        xil_printf("FAILED (Error: %d)\r\n", res);
+    }
+
+    /* ------------------------------------------------------------------
+     * 2. ЧТЕНИЕ ДАННЫХ ПОРЦИЯМИ
+     * ------------------------------------------------------------------ */
+    xil_printf("\r\n--- 2. Testing READ operations ---\r\n");
+
+    xil_printf("Reading Dir: 100, File: 1741000001 in 3 chunks...\r\n");
+
+    /* Читаем первую порцию (17 байт) с нулевой позиции */
+    for(int i=0; i<64; i++) read_buf[i] = 0; // Очистка буфера
+    res = SDstartReading(100, 1741000001, read_buf, 17, &desc);
+    if (res == SD_OK) {
+        xil_printf("   Chunk 1: %s\r\n", read_buf);
+
+        /* Читаем вторую порцию (18 байт) со смещением 17 */
+        for(int i=0; i<64; i++) read_buf[i] = 0;
+        res = SDcontinueReading(desc, read_buf, 18, 17, NULL);
+        if (res == SD_OK) xil_printf("   Chunk 2: %s\r\n", read_buf);
+        else xil_printf("   Chunk 2 FAILED (Error: %d)\r\n", res);
+
+        /* Читаем третью порцию (14 байт) со смещением 17+18 = 35 */
+        for(int i=0; i<64; i++) read_buf[i] = 0;
+        res = SDcontinueReading(desc, read_buf, 14, 35, NULL);
+        if (res == SD_OK) xil_printf("   Chunk 3: %s\r\n", read_buf);
+        else xil_printf("   Chunk 3 FAILED (Error: %d)\r\n", res);
+
+        /* Используем SDstopRecording для закрытия файла чтения (освобождает дескриптор) */
+        SDstopRecording(desc);
+    } else {
+        xil_printf("   Read FAILED (Error: %d)\r\n", res);
+    }
+
+    /* ------------------------------------------------------------------
+     * 3. ЛИСТИНГИ ДИРЕКТОРИЙ И КОРНЯ
+     * ------------------------------------------------------------------ */
+    xil_printf("\r\n--- 3. Testing LISTING operations ---\r\n");
+
+    /* Листинг директории 100 */
+    xil_printf("Generating listing for Dir 100... ");
+    res = SDgenerateListing4dir(100);
+    if (res == SD_OK) xil_printf("OK\r\n");
+    else xil_printf("FAILED (Error: %d)\r\n", res);
+
+    res = SDopenListing(100, &list_size, &desc);
+    if (res == SD_OK) {
+        xil_printf("   Opened listing, size: %lu bytes\r\n", list_size);
+
+        SD_ListingItem_t item;
+        uint32_t pos = 0;
+        while (pos < list_size) {
+            if (SDcontinueReading(desc, (char*)&item, sizeof(SD_ListingItem_t), pos, NULL) == SD_OK) {
+                xil_printf("   -> File: %lu, Size: %lu bytes\r\n", item.name_val, item.size_val);
+            }
+            pos += sizeof(SD_ListingItem_t);
+        }
+        SDstopRecording(desc);
+    }
+
+    /* Листинг корневой директории */
+    xil_printf("\r\nGenerating Root listing... ");
+    res = SDgenerateListingRoot();
+    if (res == SD_OK) xil_printf("OK\r\n");
+    else xil_printf("FAILED (Error: %d)\r\n", res);
+
+    res = SDopenListing(0, &list_size, &desc);
+    if (res == SD_OK) {
+        xil_printf("   Opened root listing, size: %lu bytes\r\n", list_size);
+
+        SD_ListingItem_t item;
+        uint32_t pos = 0;
+        while (pos < list_size) {
+            if (SDcontinueReading(desc, (char*)&item, sizeof(SD_ListingItem_t), pos, NULL) == SD_OK) {
+                xil_printf("   -> Directory: %lu\r\n", item.name_val);
+            }
+            pos += sizeof(SD_ListingItem_t);
+        }
+        SDstopRecording(desc);
+    }
+
+    xil_printf("\r\n========================================\r\n");
+    xil_printf("         TEST FINISHED\r\n");
+    xil_printf("========================================\r\n\r\n");
+}
+
+int SDcreatePatternFile(uint32_t dir_name, uint32_t filename, uint32_t total_bytes, uint32_t increment) {
+    char dir_path[20];
+    char file_path[32];
+    FIL file;
+    FRESULT res;
+    UINT bw;
+
+    uint32_t current_val = 0;
+    uint32_t bytes_written = 0;
+
+    /* * Используем крошечный локальный буфер на 128 байт (32 слова),
+     * чтобы практически не расходовать ни стек, ни кучу.
+     */
+    #define CHUNK_WORDS 32
+    uint32_t buffer[CHUNK_WORDS];
+
+    /* 1. Проверяем и создаем директорию, если ее нет */
+    BuildDirPath(dir_name, dir_path);
+    if (f_stat(dir_path, NULL) == FR_NO_FILE) {
+        if (f_mkdir(dir_path) != FR_OK) return SD_ERR_FILE_SYS;
+    }
+
+    /* 2. Открываем файл (минуя наш пул дескрипторов, так как файл нужен только здесь и сейчас) */
+    BuildFilePath(dir_name, filename, file_path);
+    res = f_open(&file, file_path, FA_CREATE_ALWAYS | FA_WRITE);
+    if (res != FR_OK) return SD_ERR_FILE_SYS;
+
+    /* 3. Цикл генерации и записи паттерна */
+    while (bytes_written < total_bytes) {
+        uint32_t bytes_left = total_bytes - bytes_written;
+
+        /* Вычисляем, сколько байт запишем в этой итерации (не больше размера буфера) */
+        uint32_t bytes_to_write = (bytes_left >= (CHUNK_WORDS * 4)) ? (CHUNK_WORDS * 4) : bytes_left;
+
+        /* Вычисляем, сколько целых 32-битных слов нужно сгенерировать.
+           Даже если bytes_to_write не кратно 4 (остаток), мы генерируем полное слово,
+           а f_write просто обрежет последний байт(ы) по границе total_bytes. */
+        uint32_t words_to_generate = (bytes_to_write + 3) / 4;
+
+        /* Заполняем буфер паттерном на лету */
+        for (uint32_t i = 0; i < words_to_generate; i++) {
+            buffer[i] = current_val;
+            current_val += increment;
+        }
+
+        /* Сбрасываем порцию на SD-карту */
+        res = f_write(&file, buffer, bytes_to_write, &bw);
+        if (res != FR_OK || bw != bytes_to_write) {
+            f_close(&file);
+            return SD_ERR_IO;
+        }
+
+        bytes_written += bytes_to_write;
+    }
+
+    /* 4. Закрываем файл и обновляем глобальную статистику места */
+    f_close(&file);
+
+    if (g_space_initialized) {
+        g_free_space_bytes -= total_bytes;
+    }
+
+    /* Обновляем счетчик файлов директории, если мы в ней */
+    if (g_current_dir == dir_name) {
+        g_files_in_dir++;
+    }
+
+    return SD_OK;
+}
+
+#include "xil_printf.h"
+
+/**
+ * @brief Выводит в консоль UART содержимое SD-карты (корень + 1 уровень вложенности)
+ */
+void SDprintFileSystemContents(void) {
+    DIR root_dir, sub_dir;
+    FILINFO fno, sub_fno;
+    FRESULT res;
+    char path_buf[64];
+
+    xil_printf("\r\n=== File System Contents (%s) ===\r\n", SD_LOGICAL_DRIVE);
+
+    // 1. Открываем корневой каталог
+    res = f_opendir(&root_dir, SD_LOGICAL_DRIVE);
+    if (res != FR_OK) {
+        xil_printf("ERROR: Failed to open root directory (Code: %d)\r\n", res);
+        return;
+    }
+
+    // 2. Читаем корень
+    while (f_readdir(&root_dir, &fno) == FR_OK && fno.fname[0] != 0) {
+        if (fno.fattrib & AM_DIR) {
+            // Это директория. Выводим её имя
+            xil_printf("[DIR]  /%s\r\n", fno.fname);
+
+            // Собираем путь к этой директории вручную (без sprintf): "1:/DIR_NAME"
+            int i = 0;
+            path_buf[i++] = '1'; path_buf[i++] = ':'; path_buf[i++] = '/';
+            for (int j = 0; fno.fname[j] != '\0'; j++) {
+                path_buf[i++] = fno.fname[j];
+            }
+            path_buf[i] = '\0';
+
+            // Открываем поддиректорию
+            if (f_opendir(&sub_dir, path_buf) == FR_OK) {
+                // Читаем файлы внутри поддиректории
+                while (f_readdir(&sub_dir, &sub_fno) == FR_OK && sub_fno.fname[0] != 0) {
+                    if (!(sub_fno.fattrib & AM_DIR)) {
+                        xil_printf("  |-- %s \t(%lu bytes)\r\n", sub_fno.fname, sub_fno.fsize);
+                    }
+                }
+                f_closedir(&sub_dir);
+            } else {
+                xil_printf("  |-- [ERROR: Cannot read dir]\r\n");
+            }
+        } else {
+            // Это файл в корневом каталоге
+            xil_printf("[FILE] /%s \t(%lu bytes)\r\n", fno.fname, fno.fsize);
+        }
+    }
+
+    f_closedir(&root_dir);
+    xil_printf("======================================\r\n\r\n");
+}
+
+
+
+==================================================
+Файл: uart.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "sonet.h"
+
+#ifdef USE_UART_COMMANDS
+
+#include "axi_aura_data_provider.h"
+#include "xbasic_types.h"
+
+#include "canbus.h"
+#include "xqspips_flash_polled_example.h"
+#include "fsbl.h"
+#include "ff.h"
+#include "axi_time_register.h"
+
+#define BIG_ARRAY_SIZE	(8192/16)
+extern DATA_TYPE_SON_D1_V0 sonet_frame_raw;
+extern DATA_TYPE_SON_D3_V0 sonet_frame_int;
+u8 big_array[BIG_ARRAY_SIZE];
+
+BYTE work[FF_MAX_SS];
+
+u16 current_phase = 8;
+
+char c_last = 0;
+
+/* Number of flash pages to be written.*/
+#define PAGE_SIZE		256
+#define PAGE_COUNT		16
+#define MAX_DATA		(PAGE_COUNT * PAGE_SIZE)
+
+int IsLast_c() // return 1 if 'c' was pressed
+{
+	int ans;
+	ans = (c_last=='c');
+	c_last = 0;
+	return ans;
+}
+
+
+
+void ProcessUartCommands(char c)
+{
+	volatile uint32_t *flash_address = (uint32_t *)0xFC000000;
+	uint32_t data;// = *flash_address;  // Чтение первого слова
+	u32 file_size, chunk;
+	int i,j;
+	static u32 param = 0;
+	s16 T;
+
+
+	static int gen_mode = 0;
+	u8* p;
+	if(c == 'G')
+	{
+		print("Gathering...\n\r");
+		AuraDataProviderSetNFrames(N_OF_FRAMES_D1_V0);
+		AuraDataProviderStart();
+	}
+	else if(c == 'g')
+	{
+		while(1)
+		{
+			for(i=0;i<10000000;i++);
+			IIC_GPO_write(param++);
+		}
+	}
+	else if(c == 'R')
+	{
+		print("Readout from FIFO...\n\r");
+		ReceiveSpecifiedAmount((u32*)&sonet_frame_int.frames[0].pixels_fs[0], CHANNEL_INT, N_OF_FRAMES_D3_V0);
+	}
+	else if(c == 'P')
+	{
+		//print_fs(&sonet_frame_raw.frames[0].pixels_fs[0]);
+		AuraDataProviderEnPerlier(3);
+	}
+	else if(c == 'p')
+	{
+		//print_fs(&sonet_frame_raw.frames[0].pixels_fs[0]);
+		AuraDataProviderEnPerlier(0);
+	}
+	else if(c == '*')
+	{
+		print("XPAR_AXI_AURA_DATA_PROVID_0_BASEADDR:\n\r");
+		for(i=0;i<32;i++)
+		{
+			if(i%4 == 0) print("\n\r");
+			xil_printf("%08X ", *(u32*)(XPAR_AURA_PROVIDER_0_BASEADDR+4*i));
+		}
+	}
+	else if(c == 'o')
+	{
+		xil_printf("GetOccupancy() = %d/%d\n\r", GetOccupancy(CHANNEL_RAW), GetOccupancy(CHANNEL_INT));
+	}
+	else if(c == 'm')
+	{
+		FATFS fs;
+		FRESULT fr;
+		FIL fil;
+		UINT bw;
+		fr = f_mount(&fs, "1:/", 1);
+		if (fr != FR_OK) {
+			xil_printf("Error: failed with error code %d\n", fr);
+			// ... handle error ...
+		} else {
+			xil_printf("Successfully mounted the drive 1:/\n");
+		}
+	}
+	else if(c == 'M')
+	{
+		FATFS fs;
+		FRESULT fr;
+		FIL fil;
+		UINT bw;
+
+
+		fr = f_mkfs("1:/", FS_FAT32, work, sizeof(work));
+		if (fr != FR_OK) {
+			xil_printf("Error: failed with error code %d\n", fr);
+			// ... handle error ...
+		} else {
+			xil_printf("Successfully formatted the drive\n");
+		}
+	}
+	else if(c == 'f')
+	{
+		FRESULT fr;
+		FIL fil;
+		UINT bw;
+		/* Create a file as new */
+		fr = f_open(&fil, "1:/hello.txt", FA_CREATE_ALWAYS | FA_WRITE);
+		if (fr != FR_OK) {
+			xil_printf("Error: failed with error code %d\n", fr);
+			// ... handle error ...
+		} else {
+			xil_printf("Successfully opened 0:\n");
+		}
+
+	    /* Write a message */
+	    f_write(&fil, "Hello, World!\r\n", 15, &bw);
+		if (fr != FR_OK) {
+			xil_printf("Error: failed with error code %d\n", fr);
+			// ... handle error ...
+		} else {
+			xil_printf("Successfully written 0:\n");
+		}
+
+	    /* Close the file */
+	    f_close(&fil);
+
+	    /* Unregister work area */
+	    f_unmount("1:");
+	}
+	else if(c == 'E')
+	{
+	    // 1:/ - это ваш eMMC или SD диск, который вы уже используете
+	    //Run_eMMC_SpeedTest("1:/");
+	}
+	else if(c == 'I')
+	{
+		// Не забудьте смонтировать диск перед проверкой, если он еще не смонтирован!
+		//Print_eMMC_Space("1:/");
+		SDlibTest();
+		SDcreatePatternFile(200, 1234567890, 1000, 1);
+	}
+	else if(c == 'F')
+	{
+		FRESULT fr;
+		FIL fil;
+		char read_buffer[51];
+		UINT bytesRead;
+		fr = f_open(&fil, "1:/hello.txt", FA_READ);
+		if (fr != FR_OK) {
+			xil_printf("ERROR: Failed to open file for reading. Code: %d\n\r", fr);
+			// Код 4 (FR_NO_FILE) означает, что файл не найден.
+		}
+		fr = f_read(&fil, read_buffer, sizeof(read_buffer) - 1, &bytesRead);
+
+		if (fr != FR_OK) {
+			xil_printf("\nERROR: A read error occurred. Code: %d\n\r", fr);
+			f_close(&fil); // Пытаемся закрыть файл даже при ошибке
+		}
+		read_buffer[bytesRead] = '\0';
+		xil_printf("%s", read_buffer);
+		fr = f_close(&fil);
+		if (fr != FR_OK) {
+			xil_printf("ERROR: Failed to close file after reading. Code: %d\n\r", fr);
+		}
+	}
+//	else if(c == 'H')
+//	{
+//		//for(i=0;i<sizeof(big_array);i++) {
+//		//	big_array[i]=i;
+//		//}
+//		//SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame.payload.frames[0].pixels_fs[0], sizeof(DATA_TYPE_SON_L1_V0));
+//		SendFrameUnicanLong(CMD_ID_TEST_ARRAY, &sonet_frame_raw, sizeof(DATA_TYPE_SON_D1_V0));
+//		print("Frame UNICAN array sent\n\r");
+//	}
+	else if(c == 's')
+	{
+		xil_printf("GetSMStatus()=%d\n\r", GetSMStatus());
+		xil_printf("GetGpio1PPS()=%d\n\r", GetGpio1PPS());
+		//xil_printf("sizeof(Z_DATA_TYPE_SON_D1_V1)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D1_V1));
+		xil_printf("sizeof(Z_DATA_TYPE_SON_D3_V1)=%d\n\r", sizeof(Z_DATA_TYPE_SON_D3_V1));
+		xil_printf("UNIXTIME: %d\n\r", AXI_TIME_REG_GetTimeSec());
+		xil_printf("UNIXTIME us: %d\n\r", AXI_TIME_REG_GetTimeUsec());
+		//PcapDumpRegisters();
+		//f_getcwd(buff, len)
+	}
+	else if(c == 'a')
+	{
+		AuraDataProviderSetNFrames(N_OF_FRAMES_D3_V0*N_DEFAULT_INTEGRATION);
+		AuraDataProviderStart();
+		xil_printf("occupancy=%d\n\r", GetOccupancy(CHANNEL_INT));
+	}
+	else if(c == 'S')
+	{
+		Set_n_of_frames_gather(1);
+		SmStart();
+	}
+	else if(c == 'Q')
+	{
+		SmStop();
+	}
+	else if(c == '1')
+	{
+		RunOnce();
+	}
+	else if(c == 'T')
+	{
+		gen_mode++;
+		AuraDataProviderSetGenMode(gen_mode%3);
+		xil_printf("mode=%d\n\r", gen_mode%3);
+	}
+//	else if(c == 'q')
+//	{
+//		file_size = get_file_size("BOOT.bin");
+//		xil_printf("file_size=%d\n\r", file_size);
+//		for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
+//			chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
+//			read_file_ab("BOOT.bin", i, chunk, big_array);
+//			FlashWrite_ab(i, big_array, chunk);
+//		}
+//		//qspi_test();
+//	}
+	else if(c == 'B')
+	{
+		BootDisplayStructNR();
+	}
+	else if(c == 'b')
+	{
+		BootDisplayStruct();
+
+	}
+	else if(c == 'i')
+	{
+		//file_size = get_file_size("BOOT.bin");
+		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
+		//chunk = BIG_ARRAY_SIZE;//(file_size-i > BIG_ARRAY_SIZE) ? BIG_ARRAY_SIZE :  (file_size-i);
+		//read_BOOT_bin(i, chunk, big_array);
+		i=0;
+		chunk = BIG_ARRAY_SIZE;
+		//file_size=4;
+		//for(i=0;i<file_size;i+=BIG_ARRAY_SIZE) {
+			FlashRead_ab(i, (char*)big_array, chunk);
+			for(j=0;j<chunk;j++)
+			{
+				if(j%4 == 0) print(" ");
+				if(j%32 == 0) print("\n\r");
+				xil_printf("%02x", big_array[j]);
+			}
+		//}
+	}
+	else if(c == 'c')
+	{
+		//QspiEnterLinearMode();
+		c_last = c;
+	}
+//	else if(c == 'e')
+//	{
+//		FlashErase_ab(0, NUM_SECTORS * SECTOR_SIZE, 0);
+//	}
+	else if(c == 't')
+	{
+		for(i=0;i<127;i++)
+		{
+			//xil_printf("addr=0x%02x: \n\r", i);
+			T=ReadFromTempSensor(i);
+		}
+
+		//ReadFromTempSensor(0x49);
+		//ReadFromTempSensor(0x50);
+		//ReadFromTempSensor(0x51);
+	}
+	else if(c == 'r')
+	{
+		static u8 b = 0;
+		b+=10;
+		WriteToTheDigitalR(0x00001, b);
+		WriteToTheDigitalR(0x10001, b);
+		WriteToTheDigitalR(0x10000, b);
+	}
+	else if(c == 'd')
+	{
+		u16 dac_data[4];
+		param+=100;
+		xil_printf("offset=%d", param);
+		dac_data[0] = param;
+		dac_data[1] = param;
+		dac_data[2] = param;
+		dac_data[3] = param;
+		WriteToMCP4728(dac_data);
+		xil_printf("dac_data written\n\r");
+	}
+	else if(c == 'D')
+	{
+		PrintSonetFrames(CHANNEL_INT, N_OF_ROWS_FS);
+	}
+	else if(c == '+')
+	{
+		current_phase++;
+		AuraDataProviderSetCAPSWPhase(current_phase);
+		//AuraDataProviderSetSyncThr(current_phase | ((current_phase+30)<<16));
+		xil_printf("current_phase=0x%02x\n\r");
+	}
+	else if(c == '-')
+	{
+		current_phase--;
+		AuraDataProviderSetCAPSWPhase(current_phase);
+		//AuraDataProviderSetSyncThr(current_phase | ((current_phase+30)<<16));
+		xil_printf("current_phase=0x%02x\n\r");
+	}
+	else if(c == 'L')
+	{
+		SDprintFileSystemContents();
+	}
+}
+
+#endif /*USE_UART_COMMANDS*/
+
+
+
+==================================================
+Файл: unican.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#include "xbasic_types.h"
+#include "canbus.h"
+#include "sonet.h"
+#include "string.h"
+
+enum Long_message_type { NONE, FLASH_UPDATE};
+enum Long_message_type long_message_type = NONE;
+int long_message_cnt = 0;
+
+u16 chunk_counter, prev_chunk_counter;
+/*
+X-Modem CRC16 x^16+x^12+x^5+1
+*/
+
+
+static const uint16_t CRC16UNICAN[256] =
+{
+	0x0000, 0x1021, 0x2042, 0x3063, 0x4084, 0x50a5, 0x60c6, 0x70e7,
+	0x8108, 0x9129, 0xa14a, 0xb16b, 0xc18c, 0xd1ad, 0xe1ce, 0xf1ef,
+	0x1231, 0x0210, 0x3273, 0x2252, 0x52b5, 0x4294, 0x72f7, 0x62d6,
+	0x9339, 0x8318, 0xb37b, 0xa35a, 0xd3bd, 0xc39c, 0xf3ff, 0xe3de,
+	0x2462, 0x3443, 0x0420, 0x1401, 0x64e6, 0x74c7, 0x44a4, 0x5485,
+	0xa56a, 0xb54b, 0x8528, 0x9509, 0xe5ee, 0xf5cf, 0xc5ac, 0xd58d,
+	0x3653, 0x2672, 0x1611, 0x0630, 0x76d7, 0x66f6, 0x5695, 0x46b4,
+	0xb75b, 0xa77a, 0x9719, 0x8738, 0xf7df, 0xe7fe, 0xd79d, 0xc7bc,
+	0x48c4, 0x58e5, 0x6886, 0x78a7, 0x0840, 0x1861, 0x2802, 0x3823,
+	0xc9cc, 0xd9ed, 0xe98e, 0xf9af, 0x8948, 0x9969, 0xa90a, 0xb92b,
+	0x5af5, 0x4ad4, 0x7ab7, 0x6a96, 0x1a71, 0x0a50, 0x3a33, 0x2a12,
+	0xdbfd, 0xcbdc, 0xfbbf, 0xeb9e, 0x9b79, 0x8b58, 0xbb3b, 0xab1a,
+	0x6ca6, 0x7c87, 0x4ce4, 0x5cc5, 0x2c22, 0x3c03, 0x0c60, 0x1c41,
+	0xedae, 0xfd8f, 0xcdec, 0xddcd, 0xad2a, 0xbd0b, 0x8d68, 0x9d49,
+	0x7e97, 0x6eb6, 0x5ed5, 0x4ef4, 0x3e13, 0x2e32, 0x1e51, 0x0e70,
+	0xff9f, 0xefbe, 0xdfdd, 0xcffc, 0xbf1b, 0xaf3a, 0x9f59, 0x8f78,
+	0x9188, 0x81a9, 0xb1ca, 0xa1eb, 0xd10c, 0xc12d, 0xf14e, 0xe16f,
+	0x1080, 0x00a1, 0x30c2, 0x20e3, 0x5004, 0x4025, 0x7046, 0x6067,
+	0x83b9, 0x9398, 0xa3fb, 0xb3da, 0xc33d, 0xd31c, 0xe37f, 0xf35e,
+	0x02b1, 0x1290, 0x22f3, 0x32d2, 0x4235, 0x5214, 0x6277, 0x7256,
+	0xb5ea, 0xa5cb, 0x95a8, 0x8589, 0xf56e, 0xe54f, 0xd52c, 0xc50d,
+	0x34e2, 0x24c3, 0x14a0, 0x0481, 0x7466, 0x6447, 0x5424, 0x4405,
+	0xa7db, 0xb7fa, 0x8799, 0x97b8, 0xe75f, 0xf77e, 0xc71d, 0xd73c,
+	0x26d3, 0x36f2, 0x0691, 0x16b0, 0x6657, 0x7676, 0x4615, 0x5634,
+	0xd94c, 0xc96d, 0xf90e, 0xe92f, 0x99c8, 0x89e9, 0xb98a, 0xa9ab,
+	0x5844, 0x4865, 0x7806, 0x6827, 0x18c0, 0x08e1, 0x3882, 0x28a3,
+	0xcb7d, 0xdb5c, 0xeb3f, 0xfb1e, 0x8bf9, 0x9bd8, 0xabbb, 0xbb9a,
+	0x4a75, 0x5a54, 0x6a37, 0x7a16, 0x0af1, 0x1ad0, 0x2ab3, 0x3a92,
+	0xfd2e, 0xed0f, 0xdd6c, 0xcd4d, 0xbdaa, 0xad8b, 0x9de8, 0x8dc9,
+	0x7c26, 0x6c07, 0x5c64, 0x4c45, 0x3ca2, 0x2c83, 0x1ce0, 0x0cc1,
+	0xef1f, 0xff3e, 0xcf5d, 0xdf7c, 0xaf9b, 0xbfba, 0x8fd9, 0x9ff8,
+	0x6e17, 0x7e36, 0x4e55, 0x5e74, 0x2e93, 0x3eb2, 0x0ed1, 0x1ef0,
+};
+
+
+uint16_t unican_crc16(uint8_t *buf, uint16_t len)
+{
+	uint16_t i;
+	uint16_t retval;
+	retval = 0;
+	//CORCONbits.PSV = 1;
+	for (i = 0; i < len; i++)
+	{
+		retval = (retval<<8) ^ CRC16UNICAN[((retval>>8) ^ *buf++)&0x00FF];
+	}
+	return retval;
+}
+
+int SendFrameUnican(u32 is_data, u8* data, u16 len)
+{
+	u32 header = (is_data<<BIT_UNICAN_HEAD_IS_DATA) | (CANBUS_SONET_ADDR << BIT_UNICAN_HEAD_SENDER) | CANBUS_BCK_ADDR;
+	return SendFrame(header, data, len);
+}
+
+int SendFrameUnicanShort(u16 id, u8* data, u16 len)
+{
+	u8 data_unican[8];
+	memcpy(data_unican, &id, 2);
+	memcpy(&data_unican[2], data, len);
+	return SendFrameUnican(UNICAN_HEAD_IS_CMD, data_unican, len+2);
+}
+
+
+int SendFrameUnicanLong(u16 id, u8* data, u16 len)
+{
+    u16 crc;
+    u32 i;
+    u8 data_unican[8];
+    u8 header_unican[8] = {0xFE, 0xFF, 0, 0, 0, 0, 0, 0};
+    static u16 global_packet_counter = 0;
+
+    u16 len_p_2 = len + 2; // Общий размер: полезная нагрузка + 2 байта CRC
+
+    // 1. Формируем и отправляем заголовок
+    memcpy(&header_unican[2], &id, 2);
+    memcpy(&header_unican[4], &len_p_2, 2);
+    memcpy(&header_unican[6], &global_packet_counter, 2);
+    global_packet_counter++; // Инкремент сквозного счетчика
+
+    SendFrameUnican(UNICAN_HEAD_IS_DATA, header_unican, 8);
+
+    // 2. Отправляем полные 8-байтные кадры
+    u16 full_frames = len / 8;
+    for (i = 0; i < full_frames; i++) {
+        SendFrameUnican(UNICAN_HEAD_IS_DATA, data + (i * 8), 8);
+    }
+
+    // 3. Формируем последний кадр (хвост данных + CRC)
+    u16 remainder = len % 8;
+    crc = unican_crc16(data, len);
+
+    memset(data_unican, 0, 8); // Очищаем буфер от мусора
+    if (remainder > 0) {
+        // Копируем остаток данных (для нас это всегда 4 байта)
+        memcpy(data_unican, data + (full_frames * 8), remainder);
+    }
+
+    // Проверка безопасности: влезет ли CRC в текущий 8-байтный кадр
+    // (Поскольку мы выровняли структуры, remainder у нас = 4. Значит 4 <= 6)
+    if (remainder <= 6) {
+        memcpy(&data_unican[remainder], &crc, 2);
+        return SendFrameUnican(UNICAN_HEAD_IS_DATA, data_unican, remainder + 2);
+    } else {
+        // Исключительная ситуация (например remainder == 7), когда
+        // 1 байт CRC попадает в этот кадр, а 1 байт уходит в следующий.
+        // Функция корректно обработает даже кривые структуры!
+        u8* crc_ptr = (u8*)&crc;
+        data_unican[7] = crc_ptr[0];
+        SendFrameUnican(UNICAN_HEAD_IS_DATA, data_unican, 8);
+
+        memset(data_unican, 0, 8);
+        data_unican[0] = crc_ptr[1];
+        return SendFrameUnican(UNICAN_HEAD_IS_DATA, data_unican, 1);
+    }
+}
+
+void ProcessUNICANFrame(u8* RxFrame)
+{
+	u16 rcpt_data[3] = {0, 0, 0};
+	u32 i;
+	u16 crc,crc_rcv;
+	u32 id_reg;
+	id_reg = *(u32*)RxFrame;
+	//xil_printf("id_reg=0x%08x\n\r", id_reg);
+	if(long_message_type == NONE)
+	{
+		if((((id_reg>>1) & CANBUS_SONET_ADDR_MASK) == CANBUS_SONET_ADDR) ||
+				(((id_reg>>1) & CANBUS_SONET_ADDR_MASK) == CANBUS_SONET_BROADCAST))
+		{
+			xil_printf("RcvCmd: %02x\n\r", RxFrame[8]);
+			if(RxFrame[8] == 0xFE)
+			{
+				switch(RxFrame[10])
+				{
+					case CANBUS_DATA_DIRECT_FLASH_UPDATE:
+						memcpy(&chunk_counter, &RxFrame[14], 2);
+						long_message_type = FLASH_UPDATE;
+						long_message_cnt = 0;
+						break;
+				}
+			}
+			else
+			{
+				switch(RxFrame[8])
+				{
+					case CMD_GET_VER: SendVersion2CAN(); break; //0x0100000000000000
+					case CMD_GET_BITSTREAM_VER: SendBitStreamVersion2CAN(); break; //0x0200000000000000
+					case CMD_RUN_ONCE: RunOnce(); break;
+					case CMD_MONITORING_ON:  SmStart(); break; //0x0800000000000000
+					case CMD_MONITORING_OFF:  SmStop(); break; //0x0900000000000000
+					//case CMD_ACQUIRE: RunOnce();  break; //0x0200000000000000
+					case CMD_SET_TIME_BIN: decode_can_time((u32*)RxFrame);break; // 0x19-00-MSL-MSH-TL-T1-T2-TH
+					case CMD_BREAKDOWN_VOLT: WriteToMCP4728_ab((u16*)RxFrame); break; //0x2100AA0ABB0BCC0C
+					case CMD_SET_INTEGRATION: SetIntegration((u32*)RxFrame); break;
+					case CMD_SET_INTEGRATION2: SetIntegration_2frames((u32*)RxFrame); break;
+					case CMD_SET_CHANNEL: SetChannel((u32*)RxFrame); break; //0x3400000001000000
+					case CMD_SET_SYNC_THR: AuraDataProviderSetSyncThrP((u32*)RxFrame); break;
+					case CMD_SET_PHASE: AuraDataProviderSetCAPSWPhaseP((u32*)RxFrame); break;
+					case CMD_PELTIER_CTRL: EnPerlier((u32*)RxFrame); break;
+
+					case CMD_GET_EMMC_FREE_SPACE: GetEmmcFreeSpace(); break; // 0x60
+					case CMD_SET_CURRENT_DIR:     SetCurrentDir((u32*)RxFrame); break; // 0x61
+					case CMD_GET_LISTING:         GetListing((u32*)RxFrame); break; // 0x62
+					case CMD_SET_CURRENT_FILE:    SetCurrentFile((u32*)RxFrame); break; // 0x63
+					case CMD_GET_FILE_FRAGMENT:   GetFileFragment((u32*)RxFrame); break; // 0x64
+					case CMD_RM_FILE:             RemoveFile((u32*)RxFrame); break; // 0x65
+					case CMD_RM_ALL_SCI:          RemoveAllSciData(); break; // 0x66
+					case CMD_CREATE_TEST_FILE:    CreateTestFile((u32*)RxFrame); break; // 0x67
+
+					case CMD_BOOT_INIT_STRUCT: BootInitializeStruct(); break; //0xD100000000000000
+					case CMD_BOOT_SET_BOOT_ADDR: BootSetBootBinAddr((u32*)RxFrame); break; //0xD200000000008000
+					case CMD_BOOT_SET_ELF_ADDR: BootSetElfAddr((u32*)RxFrame); break; //0xD300000000005400
+					case CMD_FORMAT_QSPI_FLASH_0: FlashErase_ab_cmd(RxFrame, 0); break; //0xF000000000540004 Erase 4 sectors from  0x540000
+					case CMD_FORMAT_QSPI_FLASH_1: FlashErase_ab_cmd(RxFrame, 1); break; //0xF100000000001740
+					case CMD_QSPI_GLOBAL_OFFSET: Flash_set_global_offset(RxFrame); break; //0xF200000000005000
+				}
+				//case CMD_CH_DIR: f_chdir((char*)(RxFrame+10)); break;
+			}
+		}
+	}
+	else if(long_message_type == FLASH_UPDATE)
+	{
+		//for(i=0;i<8;i++)
+		//	xil_printf("%02x ", RxFrame[8+i]);
+		//print("\n\r");
+		//xil_printf("long_message_cnt=%d\n\r", long_message_cnt);
+		if(long_message_cnt == FLASH_UPDATE_ARRAY_SIZE_BYTES/8) {
+			crc=calc_unican_crc16_2048b();
+			xil_printf("chunk_counter=%d crc=0x%04x, crc_rcv=0x%04x", chunk_counter, crc, crc_rcv);
+			if((chunk_counter - prev_chunk_counter) > 1)
+			{
+				print("Zeros\n\r");
+				for(i=prev_chunk_counter+1;i<chunk_counter;i++) {
+					FlashWrite_fw_zeros(FLASH_UPDATE_ARRAY_SIZE_BYTES*i, FLASH_UPDATE_ARRAY_SIZE_BYTES);
+					print(".");
+				}
+			}
+			FlashWrite_fw(FLASH_UPDATE_ARRAY_SIZE_BYTES*chunk_counter, FLASH_UPDATE_ARRAY_SIZE_BYTES);
+			memcpy(&crc_rcv, &RxFrame[8],2);
+			long_message_type = NONE;
+			rcpt_data[0] = !(crc==crc_rcv); rcpt_data[1] = 0x802; rcpt_data[2] = chunk_counter;
+			SendFrameUnicanShort(RCPT_DIRECT_FLASH_UPDATE, rcpt_data, 6);
+			prev_chunk_counter = chunk_counter;
+		}
+		else {
+			memcpy2flash_update(&RxFrame[8], long_message_cnt*8, 8);
+		}
+		long_message_cnt++;
+	}
+}
+
+
+
+
+==================================================
+Файл: xqspips_flash_polled_example.c
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+
+/***************************** Include Files *********************************/
+
+#include "xparameters.h"	/* SDK generated parameters */
+#include "xqspips.h"		/* QSPI device driver */
+#include "xil_printf.h"
+
+/************************** Constant Definitions *****************************/
+
+#include "xqspips_flash_polled_example.h"
+/************************** Variable Definitions *****************************/
+
+/*
+ * The instances to support the device drivers are global such that they
+ * are initialized to zero each time the program runs. They could be local
+ * but should at least be static so they are zeroed.
+ */
+static XQspiPs QspiInstance;
+
+/*
+ * The following variable allows a test value to be added to the values that
+ * are written to the FLASH such that unique values can be generated to
+ * guarantee the writes to the FLASH were successful
+ */
+int Test = 5;
+
+/*
+ * The following variables are used to read and write to the flash and they
+ * are global to avoid having large buffers on the stack
+ */
+u8 ReadBuffer[MAX_DATA + DATA_OFFSET + DUMMY_SIZE];
+u8 WriteBuffer[PAGE_SIZE + DATA_OFFSET];
+
+/*****************************************************************************/
+/**
+*
+* Main function to call the QSPI Flash example.
+*
+*
+* @return	XST_SUCCESS if successful, otherwise XST_FAILURE.
+*
+* @note		None
+*
+******************************************************************************/
+//int main(void)
+//{
+//	int Status;
+//
+//	xil_printf("QSPI FLASH Polled Example Test \r\n");
+//
+//	/* Run the Qspi Interrupt example.*/
+//	Status = QspiFlashPolled_init(&QspiInstance, QSPI_DEVICE_ID);
+//	if (Status != XST_SUCCESS) {
+//		xil_printf("QSPI FLASH Polled Example Test Failed\r\n");
+//		return XST_FAILURE;
+//	}
+//
+//	xil_printf("Successfully ran QSPI FLASH Polled Example Test\r\n");
+//	return XST_SUCCESS;
+//}
+
+/*****************************************************************************/
+/**
+*
+* This function reads serial FLASH ID connected to the SPI interface.
+*
+*
+* @return	XST_SUCCESS if read id, otherwise XST_FAILURE.
+*
+* @note		None.
+*
+******************************************************************************/
+int FlashReadID(void)
+{
+	int Status;
+
+	/* Read ID in Auto mode.*/
+	WriteBuffer[COMMAND_OFFSET]   = READ_ID;
+	//WriteBuffer[ADDRESS_1_OFFSET] = 0x23;		/* 3 dummy bytes */
+	//WriteBuffer[ADDRESS_2_OFFSET] = 0x08;
+	//WriteBuffer[ADDRESS_3_OFFSET] = 0x09;
+
+	Status = XQspiPs_PolledTransfer(&QspiInstance, WriteBuffer, ReadBuffer,
+				RD_ID_SIZE);
+	if (Status != XST_SUCCESS) {
+		return XST_FAILURE;
+	}
+
+	xil_printf("FlashID=0x%x 0x%x 0x%x\n\r", ReadBuffer[1], ReadBuffer[2],
+		   ReadBuffer[3]);
+
+	return XST_SUCCESS;
+}
+
+
+//int FlashReadREMS(void)
+//{
+//	int Status;
+//
+//	/* Read ID in Auto mode.*/
+//	WriteBuffer[COMMAND_OFFSET]   = 0x90;
+//	WriteBuffer[ADDRESS_1_OFFSET] = 0x00;		/* 3 dummy bytes */
+//	WriteBuffer[ADDRESS_2_OFFSET] = 0x00;
+//	WriteBuffer[ADDRESS_3_OFFSET] = 0x00;
+//	WriteBuffer[ADDRESS_4_OFFSET] = 0x00;
+//	Status = XQspiPs_PolledTransfer(&QspiInstance, WriteBuffer, ReadBuffer,
+//				7);
+//	if (Status != XST_SUCCESS) {
+//		return XST_FAILURE;
+//	}
+//
+//	xil_printf("REMS=0x%x 0x%x 0x%x\n\r", ReadBuffer[1], ReadBuffer[2],
+//		   ReadBuffer[3]);
+//
+//	return XST_SUCCESS;
+//}
+
+int FlashRegFromS25FL(u8 cmd)
+{
+	int Status;
+
+	/* Read ID in Auto mode.*/
+	WriteBuffer[COMMAND_OFFSET]   = cmd;
+	//WriteBuffer[ADDRESS_1_OFFSET] = 0x23;		/* 3 dummy bytes */
+	//WriteBuffer[ADDRESS_2_OFFSET] = 0x08;
+	//WriteBuffer[ADDRESS_3_OFFSET] = 0x09;
+
+	Status = XQspiPs_PolledTransfer(&QspiInstance, WriteBuffer, ReadBuffer,
+				RD_ID_SIZE);
+	if (Status != XST_SUCCESS) {
+		return XST_FAILURE;
+	}
+
+	xil_printf("reg[0x%02x]=0x%x 0x%x 0x%x\n\r", cmd, ReadBuffer[1], ReadBuffer[2],
+		   ReadBuffer[3]);
+
+	return XST_SUCCESS;
+}
+
+void ScanAllRegsFromS25FL()
+{
+	int i;
+	for (i=0;i<0xFF;i++) {
+		FlashRegFromS25FL(i);
+	}
+}
+
+/*****************************************************************************/
+/**
+*
+* The purpose of this function is to illustrate how to use the XQspiPs
+* device driver in polled mode. This function writes and reads data
+* from a serial FLASH.
+*
+* @param	QspiInstancePtr is a pointer to the QSPIPS driver to use.
+* @param	QspiDeviceId is the XPAR_<QSPIPS_instance>_DEVICE_ID value
+*		from xparameters.h.
+*
+* @return	XST_SUCCESS if successful, else XST_FAILURE.
+*
+* @note		None.
+*
+*****************************************************************************/
+int QspiFlashPolled_init()
+{
+	int Status;
+	//u8 *BufferPtr;
+	u8 UniqueValue;
+	int Count;
+	//int Page;
+	XQspiPs_Config *QspiConfig;
+
+	XQspiPs * QspiInstancePtr = &QspiInstance;
+	u16 QspiDeviceId = QSPI_DEVICE_ID;
+
+	u32 options;
+
+	/* Initialize the QSPI driver so that it's ready to use*/
+	QspiConfig = XQspiPs_LookupConfig(QspiDeviceId);
+	if (QspiConfig == NULL) {
+		return XST_FAILURE;
+	}
+
+	Status = XQspiPs_CfgInitialize(QspiInstancePtr, QspiConfig,
+					QspiConfig->BaseAddress);
+	if (Status != XST_SUCCESS) {
+		return XST_FAILURE;
+	}
+
+	/* Perform a self-test to check hardware build*/
+	Status = XQspiPs_SelfTest(QspiInstancePtr);
+	if (Status != XST_SUCCESS) {
+		return XST_FAILURE;
+	}
+
+	/*
+	 * Initialize the write buffer for a pattern to write to the FLASH
+	 * and the read buffer to zero so it can be verified after the read,
+	 * the test value that is added to the unique value allows the value
+	 * to be changed in a debug environment to guarantee
+	 */
+	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < PAGE_SIZE;
+	     Count++, UniqueValue++) {
+		WriteBuffer[DATA_OFFSET + Count] = (u8)(UniqueValue + Test);
+	}
+	memset(ReadBuffer, 0x00, sizeof(ReadBuffer));
+
+	/*
+	 * Set Manual Start and Manual Chip select options and drive HOLD_B
+	 * pin high.
+	 */
+	XQspiPs_SetOptions(QspiInstancePtr, XQSPIPS_MANUAL_START_OPTION |
+			XQSPIPS_FORCE_SSELECT_OPTION |
+			XQSPIPS_HOLD_B_DRIVE_OPTION/* | XQSPIPS_LQSPI_MODE_OPTION*/);
+
+	/* Set the prescaler for QSPI clock*/
+	XQspiPs_SetClkPrescaler(QspiInstancePtr, XQSPIPS_CLK_PRESCALE_8);
+
+	/* Assert the FLASH chip select.*/
+	XQspiPs_SetSlaveSelect(QspiInstancePtr);
+
+
+	FlashReadID();
+	//FlashReadREMS();
+	FlashRegFromS25FL(0x90);
+	//ScanAllRegsFromS25FL();
+
+	//FlashQuadEnable(QspiInstancePtr);
+	QspiEnableQuadMode();
+	//options = XQspiPs_GetOptions(&QspiInstance);
+	//XQspiPs_SetOptions(&QspiInstance, XQSPIPS_LQSPI_MODE_OPTION);
+
+	xil_printf("now options: 0x%08x\n\r", XQspiPs_GetOptions(&QspiInstance));
+
+	return XST_SUCCESS;
+
+	/* Erase the flash.*/
+	FlashErase(QspiInstancePtr, TEST_ADDRESS, MAX_DATA);
+	//print("FlashErase...");
+	//FlashErase(QspiInstancePtr, 0, QSPI_SIZE);
+	//print("Ok\n\r");
+
+//	/*
+//	 * Write the data in the write buffer to the serial FLASH a page at a
+//	 * time, starting from TEST_ADDRESS
+//	 */
+//	for (Page = 0; Page < PAGE_COUNT; Page++) {
+//		FlashWrite(QspiInstancePtr, (Page * PAGE_SIZE) + TEST_ADDRESS,
+//			   PAGE_SIZE, WRITE_CMD);
+//	}
+//
+//	/*
+//	 * Read the contents of the FLASH from TEST_ADDRESS, using Normal Read
+//	 * command. Change the prescaler as the READ command operates at a
+//	 * lower frequency.
+//	 */
+//	FlashRead(QspiInstancePtr, TEST_ADDRESS, MAX_DATA, READ_CMD);
+//
+//	/*
+//	 * Setup a pointer to the start of the data that was read into the read
+//	 * buffer and verify the data read is the data that was written
+//	 */
+//	BufferPtr = &ReadBuffer[DATA_OFFSET];
+//
+//	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < MAX_DATA;
+//	     Count++, UniqueValue++) {
+//		if (BufferPtr[Count] != (u8)(UniqueValue + Test)) {
+//			return XST_FAILURE;
+//		}
+//	}
+//
+//	/*
+//	 * Read the contents of the FLASH from TEST_ADDRESS, using Fast Read
+//	 * command
+//	 */
+//	memset(ReadBuffer, 0x00, sizeof(ReadBuffer));
+//	FlashRead(QspiInstancePtr, TEST_ADDRESS, MAX_DATA, FAST_READ_CMD);
+//
+//	/*
+//	 * Setup a pointer to the start of the data that was read into the read
+//	 * buffer and verify the data read is the data that was written
+//	 */
+//	BufferPtr = &ReadBuffer[DATA_OFFSET + DUMMY_SIZE];
+//
+//	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < MAX_DATA;
+//	     Count++, UniqueValue++) {
+//		if (BufferPtr[Count] != (u8)(UniqueValue + Test)) {
+//			return XST_FAILURE;
+//		}
+//	}
+//
+//	/*
+//	 * Read the contents of the FLASH from TEST_ADDRESS, using Dual Read
+//	 * command
+//	 */
+//	memset(ReadBuffer, 0x00, sizeof(ReadBuffer));
+//	FlashRead(QspiInstancePtr, TEST_ADDRESS, MAX_DATA, DUAL_READ_CMD);
+//
+//	/*
+//	 * Setup a pointer to the start of the data that was read into the read
+//	 * buffer and verify the data read is the data that was written
+//	 */
+//	BufferPtr = &ReadBuffer[DATA_OFFSET + DUMMY_SIZE];
+//
+//	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < MAX_DATA;
+//	     Count++, UniqueValue++) {
+//		if (BufferPtr[Count] != (u8)(UniqueValue + Test)) {
+//			return XST_FAILURE;
+//		}
+//	}
+//
+//	/*
+//	 * Read the contents of the FLASH from TEST_ADDRESS, using Quad Read
+//	 * command
+//	 */
+//	memset(ReadBuffer, 0x00, sizeof(ReadBuffer));
+//	FlashRead(QspiInstancePtr, TEST_ADDRESS, MAX_DATA, QUAD_READ_CMD);
+//
+//	/*
+//	 * Setup a pointer to the start of the data that was read into the read
+//	 * buffer and verify the data read is the data that was written
+//	 */
+//	BufferPtr = &ReadBuffer[DATA_OFFSET + DUMMY_SIZE];
+//
+//	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < MAX_DATA;
+//	     Count++, UniqueValue++) {
+//		if (BufferPtr[Count] != (u8)(UniqueValue + Test)) {
+//			return XST_FAILURE;
+//		}
+//	}
+//
+//	/*
+//	 * Initialize the write buffer for a pattern to write to the FLASH
+//	 * and the read buffer to zero so it can be verified after the read,
+//	 * the test value that is added to the unique value allows the value
+//	 * to be changed in a debug environment to guarantee
+//	 */
+//	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < PAGE_SIZE;
+//	     Count++, UniqueValue++) {
+//		WriteBuffer[DATA_OFFSET + Count] = (u8)(UniqueValue + Test);
+//	}
+//	memset(ReadBuffer, 0x00, sizeof(ReadBuffer));
+//
+//	/*
+//	 * Set Auto Start and Manual Chip select options and drive HOLD_B
+//	 * pin high.
+//	 */
+//	XQspiPs_SetOptions(QspiInstancePtr, XQSPIPS_FORCE_SSELECT_OPTION |
+//			XQSPIPS_HOLD_B_DRIVE_OPTION);
+//
+//	/* Erase the flash.*/
+//	FlashErase(QspiInstancePtr, TEST_ADDRESS, MAX_DATA);
+//
+//	/*
+//	 * Write the data in the write buffer to the serial FLASH a page at a
+//	 * time, starting from TEST_ADDRESS
+//	 */
+//	for (Page = 0; Page < PAGE_COUNT; Page++) {
+//		FlashWrite(QspiInstancePtr, (Page * PAGE_SIZE) + TEST_ADDRESS,
+//			   PAGE_SIZE, WRITE_CMD);
+//	}
+//
+//	/*
+//	 * Read the contents of the FLASH from TEST_ADDRESS, using Normal Read
+//	 * command. Change the prescaler as the READ command operates at a
+//	 * lower frequency.
+//	 */
+//	FlashRead(QspiInstancePtr, TEST_ADDRESS, MAX_DATA, READ_CMD);
+//
+//	/*
+//	 * Setup a pointer to the start of the data that was read into the read
+//	 * buffer and verify the data read is the data that was written
+//	 */
+//	BufferPtr = &ReadBuffer[DATA_OFFSET];
+//
+//	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < MAX_DATA;
+//	     Count++, UniqueValue++) {
+//		if (BufferPtr[Count] != (u8)(UniqueValue + Test)) {
+//			return XST_FAILURE;
+//		}
+//	}
+//
+//	/*
+//	 * Read the contents of the FLASH from TEST_ADDRESS, using Fast Read
+//	 * command
+//	 */
+//	memset(ReadBuffer, 0x00, sizeof(ReadBuffer));
+//	FlashRead(QspiInstancePtr, TEST_ADDRESS, MAX_DATA, FAST_READ_CMD);
+//
+//	/*
+//	 * Setup a pointer to the start of the data that was read into the read
+//	 * buffer and verify the data read is the data that was written
+//	 */
+//	BufferPtr = &ReadBuffer[DATA_OFFSET + DUMMY_SIZE];
+//
+//	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < MAX_DATA;
+//	     Count++, UniqueValue++) {
+//		if (BufferPtr[Count] != (u8)(UniqueValue + Test)) {
+//			return XST_FAILURE;
+//		}
+//	}
+//
+//	/*
+//	 * Read the contents of the FLASH from TEST_ADDRESS, using Dual Read
+//	 * command
+//	 */
+//	memset(ReadBuffer, 0x00, sizeof(ReadBuffer));
+//	FlashRead(QspiInstancePtr, TEST_ADDRESS, MAX_DATA, DUAL_READ_CMD);
+//
+//	/*
+//	 * Setup a pointer to the start of the data that was read into the read
+//	 * buffer and verify the data read is the data that was written
+//	 */
+//	BufferPtr = &ReadBuffer[DATA_OFFSET + DUMMY_SIZE];
+//
+//	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < MAX_DATA;
+//	     Count++, UniqueValue++) {
+//		if (BufferPtr[Count] != (u8)(UniqueValue + Test)) {
+//			return XST_FAILURE;
+//		}
+//	}
+//
+//	/*
+//	 * Read the contents of the FLASH from TEST_ADDRESS, using Quad Read
+//	 * command
+//	 */
+//	memset(ReadBuffer, 0x00, sizeof(ReadBuffer));
+//	FlashRead(QspiInstancePtr, TEST_ADDRESS, MAX_DATA, QUAD_READ_CMD);
+//
+//	/*
+//	 * Setup a pointer to the start of the data that was read into the read
+//	 * buffer and verify the data read is the data that was written
+//	 */
+//	BufferPtr = &ReadBuffer[DATA_OFFSET + DUMMY_SIZE];
+//
+//	for (UniqueValue = UNIQUE_VALUE, Count = 0; Count < MAX_DATA;
+//	     Count++, UniqueValue++) {
+//		if (BufferPtr[Count] != (u8)(UniqueValue + Test)) {
+//			return XST_FAILURE;
+//		}
+//	}
+//
+//	return XST_SUCCESS;
+}
+
+/*****************************************************************************/
+/**
+*
+* This function writes to the  serial FLASH connected to the QSPI interface.
+* All the data put into the buffer must be in the same page of the device with
+* page boundaries being on 256 byte boundaries.
+*
+* @param	QspiPtr is a pointer to the QSPI driver component to use.
+* @param	Address contains the address to write data to in the FLASH.
+* @param	ByteCount contains the number of bytes to write.
+* @param	Command is the command used to write data to the flash. QSPI
+*		device supports only Page Program command to write data to the
+*		flash.
+*
+* @return	None.
+*
+* @note		None.
+*
+******************************************************************************/
+void FlashWrite(XQspiPs *QspiPtr, u32 Address, u32 ByteCount, u8 Command)
+{
+	u8 WriteEnableCmd = { WRITE_ENABLE_CMD };
+	u8 ReadStatusCmd[] = { READ_STATUS_CMD, 0 };  /* must send 2 bytes */
+	u8 FlashStatus[2];
+
+	/*
+	 * Send the write enable command to the FLASH so that it can be
+	 * written to, this needs to be sent as a separate transfer before
+	 * the write
+	 */
+	XQspiPs_PolledTransfer(QspiPtr, &WriteEnableCmd, NULL,
+				sizeof(WriteEnableCmd));
+
+
+	/*
+	 * Setup the write command with the specified address and data for the
+	 * FLASH
+	 */
+	WriteBuffer[COMMAND_OFFSET]   = Command;
+	WriteBuffer[ADDRESS_1_OFFSET] = (u8)((Address & 0xFF0000) >> 16);
+	WriteBuffer[ADDRESS_2_OFFSET] = (u8)((Address & 0xFF00) >> 8);
+	WriteBuffer[ADDRESS_3_OFFSET] = (u8)(Address & 0xFF);
+
+	/*
+	 * Send the write command, address, and data to the FLASH to be
+	 * written, no receive buffer is specified since there is nothing to
+	 * receive
+	 */
+	XQspiPs_PolledTransfer(QspiPtr, WriteBuffer, NULL,
+				ByteCount + OVERHEAD_SIZE);
+
+	/*
+	 * Wait for the write command to the FLASH to be completed, it takes
+	 * some time for the data to be written
+	 */
+	while (1) {
+		/*
+		 * Poll the status register of the FLASH to determine when it
+		 * completes, by sending a read status command and receiving the
+		 * status byte
+		 */
+		XQspiPs_PolledTransfer(QspiPtr, ReadStatusCmd, FlashStatus,
+					sizeof(ReadStatusCmd));
+
+		/*
+		 * If the status indicates the write is done, then stop waiting,
+		 * if a value of 0xFF in the status byte is read from the
+		 * device and this loop never exits, the device slave select is
+		 * possibly incorrect such that the device status is not being
+		 * read
+		 */
+		FlashStatus[1] |= FlashStatus[0];
+		if ((FlashStatus[1] & 0x01) == 0) {
+			break;
+		}
+	}
+}
+
+void FlashWrite_ab(u32 address, char* data, u32 byteCount)
+{
+	int i;
+	for(i=0;i<byteCount;i+=PAGE_SIZE)
+	{
+		memcpy(WriteBuffer+DATA_OFFSET, data+i, PAGE_SIZE);
+		FlashWrite(&QspiInstance, address+i, PAGE_SIZE, WRITE_CMD);
+		print(".");
+	}
+}
+
+
+/*****************************************************************************/
+/**
+*
+* This function reads from the  serial FLASH connected to the
+* QSPI interface.
+*
+* @param	QspiPtr is a pointer to the QSPI driver component to use.
+* @param	Address contains the address to read data from in the FLASH.
+* @param	ByteCount contains the number of bytes to read.
+* @param	Command is the command used to read data from the flash. QSPI
+*		device supports one of the Read, Fast Read, Dual Read and Fast
+*		Read commands to read data from the flash.
+*
+* @return	None.
+*
+* @note		None.
+*
+******************************************************************************/
+void FlashRead(XQspiPs *QspiPtr, u32 Address, u32 ByteCount, u8 Command)
+{
+	/*
+	 * Setup the write command with the specified address and data for the
+	 * FLASH
+	 */
+	WriteBuffer[COMMAND_OFFSET]   = Command;
+	WriteBuffer[ADDRESS_1_OFFSET] = (u8)((Address & 0xFF0000) >> 16);
+	WriteBuffer[ADDRESS_2_OFFSET] = (u8)((Address & 0xFF00) >> 8);
+	WriteBuffer[ADDRESS_3_OFFSET] = (u8)(Address & 0xFF);
+
+	if ((Command == FAST_READ_CMD) || (Command == DUAL_READ_CMD) ||
+	    (Command == QUAD_READ_CMD)) {
+		ByteCount += DUMMY_SIZE;
+	}
+	/*
+	 * Send the read command to the FLASH to read the specified number
+	 * of bytes from the FLASH, send the read command and address and
+	 * receive the specified number of bytes of data in the data buffer
+	 */
+	XQspiPs_PolledTransfer(QspiPtr, WriteBuffer, ReadBuffer,
+				ByteCount + OVERHEAD_SIZE);
+}
+
+
+void FlashRead_ab(u32 address, char* data, u32 byteCount)
+{
+	int i;
+	for(i=0;i<byteCount;i+=PAGE_SIZE)
+	{
+		FlashRead(&QspiInstance, address+i, PAGE_SIZE, READ_CMD);
+		memcpy(data+i, ReadBuffer+DATA_OFFSET, PAGE_SIZE);
+	}
+}
+/*****************************************************************************/
+/**
+*
+* This function erases the sectors in the  serial FLASH connected to the
+* QSPI interface.
+*
+* @param	QspiPtr is a pointer to the QSPI driver component to use.
+* @param	Address contains the address of the first sector which needs to
+*		be erased.
+* @param	ByteCount contains the total size to be erased.
+*
+* @return	None.
+*
+* @note		None.
+*
+******************************************************************************/
+void FlashErase(XQspiPs *QspiPtr, u32 Address, u32 ByteCount)
+{
+	u8 WriteEnableCmd = { WRITE_ENABLE_CMD };
+	u8 ReadStatusCmd[] = { READ_STATUS_CMD, 0 };  /* must send 2 bytes */
+	u8 FlashStatus[2];
+	int Sector;
+	u32 NumSect;
+
+	/*
+	 * If erase size is same as the total size of the flash, use bulk erase
+	 * command
+	 */
+	if (ByteCount == (NUM_SECTORS * SECTOR_SIZE)) {
+		/*
+		 * Send the write enable command to the FLASH so that it can be
+		 * written to, this needs to be sent as a separate transfer
+		 * before the erase
+		 */
+		XQspiPs_PolledTransfer(QspiPtr, &WriteEnableCmd, NULL,
+				  sizeof(WriteEnableCmd));
+
+		/* Setup the bulk erase command*/
+		WriteBuffer[COMMAND_OFFSET]   = BULK_ERASE_CMD;
+
+		/*
+		 * Send the bulk erase command; no receive buffer is specified
+		 * since there is nothing to receive
+		 */
+		XQspiPs_PolledTransfer(QspiPtr, WriteBuffer, NULL,
+					BULK_ERASE_SIZE);
+
+		/* Wait for the erase command to the FLASH to be completed*/
+		while (1) {
+			/*
+			 * Poll the status register of the device to determine
+			 * when it completes, by sending a read status command
+			 * and receiving the status byte
+			 */
+			XQspiPs_PolledTransfer(QspiPtr, ReadStatusCmd,
+						FlashStatus,
+						sizeof(ReadStatusCmd));
+
+			/*
+			 * If the status indicates the write is done, then stop
+			 * waiting; if a value of 0xFF in the status byte is
+			 * read from the device and this loop never exits, the
+			 * device slave select is possibly incorrect such that
+			 * the device status is not being read
+			 */
+			FlashStatus[1] |= FlashStatus[0];
+			if ((FlashStatus[1] & 0x01) == 0) {
+				break;
+			}
+		}
+
+		return;
+	}
+
+	/*
+	 * Calculate no. of sectors to erase based on byte count
+	 */
+	if (ByteCount % SECTOR_SIZE)
+		NumSect = ByteCount/SECTOR_SIZE + 1;
+	else
+		NumSect = ByteCount/SECTOR_SIZE;
+
+	/*
+	 * If the erase size is less than the total size of the flash, use
+	 * sector erase command
+	 */
+	for (Sector = 0; Sector < NumSect; Sector++) {
+		/*
+		 * Send the write enable command to the SEEPOM so that it can be
+		 * written to, this needs to be sent as a separate transfer
+		 * before the write
+		 */
+		XQspiPs_PolledTransfer(QspiPtr, &WriteEnableCmd, NULL,
+					sizeof(WriteEnableCmd));
+
+		/*
+		 * Setup the write command with the specified address and data
+		 * for the FLASH
+		 */
+		WriteBuffer[COMMAND_OFFSET]   = SEC_ERASE_CMD;
+		WriteBuffer[ADDRESS_1_OFFSET] = (u8)(Address >> 16);
+		WriteBuffer[ADDRESS_2_OFFSET] = (u8)(Address >> 8);
+		WriteBuffer[ADDRESS_3_OFFSET] = (u8)(Address & 0xFF);
+
+		/*
+		 * Send the sector erase command and address; no receive buffer
+		 * is specified since there is nothing to receive
+		 */
+		XQspiPs_PolledTransfer(QspiPtr, WriteBuffer, NULL,
+					SEC_ERASE_SIZE);
+
+		/*
+		 * Wait for the sector erse command to the
+		 * FLASH to be completed
+		 */
+		while (1) {
+			/*
+			 * Poll the status register of the device to determine
+			 * when it completes, by sending a read status command
+			 * and receiving the status byte
+			 */
+			XQspiPs_PolledTransfer(QspiPtr, ReadStatusCmd,
+						FlashStatus,
+						sizeof(ReadStatusCmd));
+
+			/*
+			 * If the status indicates the write is done, then stop
+			 * waiting, if a value of 0xFF in the status byte is
+			 * read from the device and this loop never exits, the
+			 * device slave select is possibly incorrect such that
+			 * the device status is not being read
+			 */
+			FlashStatus[1] |= FlashStatus[0];
+			if ((FlashStatus[1] & 0x01) == 0) {
+				break;
+			}
+		}
+
+		Address += SECTOR_SIZE;
+		print(".");
+	}
+}
+
+
+void FlashErase_ab(u32 Address, u32 ByteCount, int type)
+{
+	xil_printf("Erasing from address 0x%08x bytes 0x%08x\n\r", Address, ByteCount);
+	if(type == 0)
+		FlashErase(&QspiInstance, Address, ByteCount);
+	else if(type == 1)
+		FlashErase_4KB_Parameter_Sector(QspiInstance, Address);
+}
+
+
+/*****************************************************************************/
+
+/**
+ *
+ * This function enables quad mode in the serial flash connected to the
+ * SPI interface.
+ *
+ * @param	QspiPtr is a pointer to the QSPI driver component to use.
+ *
+ * @return	None.
+ *
+ * @note		None.
+ *
+ ******************************************************************************/
+void FlashQuadEnable(XQspiPs *QspiPtr)
+{
+	u8 WriteEnableCmd = {WRITE_ENABLE_CMD};
+	u8 ReadStatusCmd[] = {READ_STATUS_CMD, 0};
+	u8 QuadEnableCmd[] = {WRITE_STATUS_CMD, 0};
+	u8 FlashStatus[2];
+
+
+	if (ReadBuffer[1] == 0x9D) {
+
+		XQspiPs_PolledTransfer(QspiPtr, ReadStatusCmd,
+					FlashStatus,
+					sizeof(ReadStatusCmd));
+
+		QuadEnableCmd[1] = FlashStatus[1] | 1 << 6;
+
+		XQspiPs_PolledTransfer(QspiPtr, &WriteEnableCmd, NULL,
+				  sizeof(WriteEnableCmd));
+
+		XQspiPs_PolledTransfer(QspiPtr, QuadEnableCmd, NULL,
+					sizeof(QuadEnableCmd));
+		while (1) {
+			/*
+			 * Poll the status register of the FLASH to determine when
+			 * Quad Mode is enabled and the device is ready, by sending
+			 * a read status command and receiving the status byte
+			 */
+			XQspiPs_PolledTransfer(QspiPtr, ReadStatusCmd, FlashStatus,
+					sizeof(ReadStatusCmd));
+			/*
+			 * If 6th bit is set & 0th bit is reset, then Quad is Enabled
+			 * and device is ready.
+			 */
+			if ((FlashStatus[0] == 0x40) && (FlashStatus[1] == 0x40)) {
+				break;
+			}
+		}
+	}
+}
+
+//==============
+void QspiEnableQuadMode()
+{
+	XQspiPs *qspi = &QspiInstance;
+	u8 cmd;
+
+    // 1) Write Enable (0x06)
+    cmd = 0x06;
+    XQspiPs_PolledTransfer(qspi, &cmd, NULL, 1);
+
+    // 2) Read Status Register 2 (0x35) – чтобы получить текущее значение QE-бита
+    cmd = 0x35;
+    u8 status2;
+    XQspiPs_PolledTransfer(qspi, &cmd, &status2, 1);
+    xil_printf("S25FL256S config reg-1: 0x%08x\n\r", status2);
+    // 3) Если QE=0, пишем Status Register 2 с QE=1 (0x06, 0x31, newValue)
+    if ((status2 & (1 << 1)) == 0) {  // бит 1 = QE
+        // повторно Write Enable
+        cmd = 0x06;
+        XQspiPs_PolledTransfer(qspi, &cmd, NULL, 1);
+
+        // команда Write Status Reg2 = 0x31, потом сам байт
+        u8 tx[2] = { 0x31, status2 | (1 << 1) };
+        XQspiPs_PolledTransfer(qspi, tx, NULL, 2);
+    }
+
+    // 2) Read Status Register 2 (0x35) – чтобы получить текущее значение QE-бита
+     cmd = 0x35;
+
+     XQspiPs_PolledTransfer(qspi, &cmd, &status2, 1);
+     xil_printf("S25FL256S config reg-1: 0x%08x\n\r", status2);
+     if ((status2 & (1 << 1)) == 0) {  // бит 1 = QE
+    	 print("QE=0\n\r");
+     }
+}
+
+//int QspiEnterLinearMode()
+//{
+//    int Status;
+//    XQspiPs Qspi;
+//    XQspiPs_Config *Config;
+//
+//    // --- 1) Lookup & init ---
+//    //Config = XQspiPs_LookupConfig(QSPI_DEVICE_ID);
+//    //Status = XQspiPs_CfgInitialize(&Qspi, Config, Config->BaseAddress);
+//    //if (Status != XST_SUCCESS) return XST_FAILURE;
+//
+//    // --- 2) Предделитель & опции ---
+//   // XQspiPs_SetClkPrescaler(&Qspi, XQSPIPS_CLK_PRESCALE_8);
+////    XQspiPs_SetOptions(&Qspi,
+////        XQSPIPS_MANUAL_START_OPTION    |  // ручной старт транзакций
+////        XQSPIPS_HOLD_B_OPTION          |  // держать сигнал SCK после конца
+////        XQSPIPS_HOLD_SS_OPTION);          // держать CS активным
+////   XQspiPs_SetSlaveSelect(&Qspi, 0);
+//
+//    // --- 3) Включаем Quad-режим флеш (по желанию) ---
+//    QspiEnableQuadMode(&Qspi);
+//
+//    // --- 4) Программируем IRR (Instruction Register) ---
+//    //    0xEB = Fast Read Quad I/O
+//    XQspiPs_WriteReg(Config->BaseAddress, XQSPIPS_IRR_OFFSET, 0xEB);
+//
+//    // --- 5) Программируем IFR (Instruction Frame Register) ---
+//    //    32-битный адрес, 8 тактов dummy, 4-line data, 4-line addr, 1-line inst
+//    u32 ifr = 0;
+//    ifr |= IFR_INST_WIDTH_SINGLE   // instruction по 1-й линии
+//        | IFR_ADDR_WIDTH_QUAD      // адрес – Quad
+//        | IFR_DATA_WIDTH_QUAD      // data   – Quad
+//        | IFR_ENBL_BLANK_CYCLE     // разрешаем dummy
+//        | (8 << XQSPIPS_IFR_BLANK_SHIFT); // 8 dummy cycles
+//    XQspiPs_WriteReg(Config->BaseAddress, XQSPIPS_IFR_OFFSET, ifr);
+//
+//    // --- 6) Enable Linear Mode в CR (Control Register) ---
+//    u32 cr = XQspiPs_ReadReg(Config->BaseAddress, XQSPIPS_CR_OFFSET);
+//    cr |= XQSPIPS_CR_ENABLE_MASK       // включить контроллер
+//       | XQSPIPS_CR_ENABLE_LIN_MASK;  // разрешить linear (XIP)
+//    XQspiPs_WriteReg(Config->BaseAddress, XQSPIPS_CR_OFFSET, cr);
+//
+//    return XST_SUCCESS;
+//}
+
+#define QSPI_BASE        0xE000D000U
+#define QSPI_CR          (QSPI_BASE + 0x00U)
+#define QSPI_LQSPI_CFG   (QSPI_BASE + 0xA0U)
+
+
+/* Биты в CR */
+#define CR_EN_MASK       0x00000001U     /* enable core            */
+#define CR_LINEAR_MASK   0x00008000U     /* LQ_MODE (memory map)   */
+
+#define XQSPIPS_IFR_WIDTH_INST_SHIFT   20
+
+/* instruction width: 1-, 2- or 4-line */
+#define IFR_INST_WIDTH_SINGLE   (0U << XQSPIPS_IFR_WIDTH_INST_SHIFT)
+#define IFR_INST_WIDTH_DUAL     (1U << XQSPIPS_IFR_WIDTH_INST_SHIFT)
+#define IFR_INST_WIDTH_QUAD     (2U << XQSPIPS_IFR_WIDTH_INST_SHIFT)
+#define IFR_ADDR_WIDTH_QUAD 	0x00080000
+#define IFR_DATA_WIDTH_QUAD 	0x00020000
+#define IFR_ENBL_BLANK_CYCLE	0x0000F000
+#define XQSPIPS_IFR_BLANK_SHIFT 12
+
+
+
+
+int QspiEnterLinearMode()
+{
+    uint32_t reg;
+
+    /* 1. Остановить контроллер */
+    reg  = *(volatile uint32_t*)QSPI_CR;
+    reg &= ~CR_EN_MASK;
+    *(volatile uint32_t*)QSPI_CR = reg;
+
+    u32 ifr = IFR_INST_WIDTH_SINGLE
+        | IFR_ADDR_WIDTH_QUAD
+        | IFR_DATA_WIDTH_QUAD
+        | IFR_ENBL_BLANK_CYCLE
+        | (8 << XQSPIPS_IFR_BLANK_SHIFT);
+    XQspiPs_WriteReg(QSPI_BASE, XQSPIPS_DR_OFFSET, ifr);
+
+    /* 2. Запрограммировать LQSPI_CFG
+         1-байт opcode, 3-байт адрес, 6 dummy, opcode 0xEB, enable */
+    uint32_t cfg = 0;
+    cfg |= 1   << 27;            /* INST_CNT   = 1  */
+    cfg |= 3   << 19;            /* ADDR_CNT   = 3  */
+    cfg |= 6   << 13;            /* DUMMY_CNT  = 6  */
+    cfg |= 0x6B<< 1;             /* OPCODE     = 0x6B */
+    //cfg |= 0xEB<< 1;             /* OPCODE     = 0xEB */
+    cfg |= 1;                    /* MODE_EN           */
+    *(volatile uint32_t*)QSPI_LQSPI_CFG = cfg;
+
+    /* 3. Запустить контроллер + включить линейный режим */
+    reg |= CR_EN_MASK | CR_LINEAR_MASK;
+    *(volatile uint32_t*)QSPI_CR = reg;
+}
+
+
+/*****************************************************************************/
+/**
+*
+* This function erases a single 4KB parameter sector in the S25FL256S
+* serial FLASH connected to the QSPI interface using command 0x21.
+*
+* @param	QspiPtr is a pointer to the QSPI driver component to use.
+* @param	Address contains an address within the 4KB parameter sector
+*		    to be erased. Any address within the target 4KB sector is valid.
+*
+* @return	XST_SUCCESS if successful, else XST_FAILURE.
+*
+* @note		This command (0x21) is specific for 4KB parameter sectors.
+*           The S25FL256S flash device always uses 3-byte addressing for this command,
+*           regardless of the main array addressing mode (3-byte or 4-byte).
+*           Ensure QspiPtr is initialized and chip select is asserted if manual.
+*
+******************************************************************************/
+int FlashErase_4KB_Parameter_Sector(XQspiPs *QspiPtr, u32 Address)
+{
+	u8 WriteEnableCmd = { WRITE_ENABLE_CMD };
+	int Status;
+
+	/*
+	 * Send the write enable command to the FLASH so that it can be
+	 * erased. This needs to be sent as a separate transfer before
+	 * the erase command.
+	 */
+	Status = XQspiPs_PolledTransfer(QspiPtr, &WriteEnableCmd, NULL,
+				  sizeof(WriteEnableCmd));
+	if (Status != XST_SUCCESS) {
+		xil_printf("FlashErase_4KB_Parameter_Sector: Write Enable failed (Status: %d)\r\n", Status);
+		return XST_FAILURE;
+	}
+
+	/*
+	 * Setup the Parameter Sector Erase command (0x21) with the specified address.
+	 * The command and address are placed in the global WriteBuffer.
+	 */
+	WriteBuffer[COMMAND_OFFSET]   = SECTOR_4KB_ERASE_CMD; /* Should be 0x21 */
+	WriteBuffer[ADDRESS_1_OFFSET] = (u8)((Address & 0xFF0000) >> 16);
+	WriteBuffer[ADDRESS_2_OFFSET] = (u8)((Address & 0xFF00) >> 8);
+	WriteBuffer[ADDRESS_3_OFFSET] = (u8)(Address & 0xFF);
+
+	/*
+	 * Send the Parameter Sector Erase command and address.
+	 * No receive buffer is specified since there is nothing to receive.
+	 * The transaction size is PARAM_ERASE_CMD_SIZE (4 bytes: 1 command + 3 address bytes).
+	 */
+	Status = XQspiPs_PolledTransfer(QspiPtr, WriteBuffer, NULL,
+			SECTOR_4KB_ERASE_CMD);
+	if (Status != XST_SUCCESS) {
+		xil_printf("FlashErase_4KB_Parameter_Sector: Erase command transfer failed (Status: %d)\r\n", Status);
+		return XST_FAILURE;
+	}
+
+	/*
+	 * Wait for the erase command to the FLASH to be completed.
+	 * This is done by polling the WIP (Write In Progress) bit (bit 0) in the
+	 * Status Register-1 (SR1).
+	 */
+	WriteBuffer[COMMAND_OFFSET] = READ_STATUS_CMD; /* Prepare for polling SR1 (command 0x05) */
+
+	while (1) {
+		/*
+		 * Poll the status register of the FLASH.
+		 * Send 1 byte command (READ_STATUS_CMD), receive 1 byte status.
+		 * Total transaction 2 bytes. Status will be in ReadBuffer[1].
+		 * (ReadBuffer[0] usually contains the echoed command byte).
+		 */
+		Status = XQspiPs_PolledTransfer(QspiPtr, WriteBuffer, ReadBuffer, 2);
+		if (Status != XST_SUCCESS) {
+			xil_printf("FlashErase_4KB_Parameter_Sector: Polling status failed (Status: %d)\r\n", Status);
+			return XST_FAILURE;
+		}
+
+		/*
+		 * Check the WIP bit (bit 0) of Status Register-1.
+		 * If WIP is 0, the erase operation is complete.
+		 */
+		if ((ReadBuffer[1] & 0x01) == 0) {
+			break; /* Erase complete */
+		}
+		// Optional: Add a small delay or timeout mechanism here if needed
+	}
+
+	xil_printf("4KB Parameter Sector Erase at 0x%08X successful.\r\n", Address);
+	return XST_SUCCESS;
+}
+
+
+
+
+
+==================================================
+Файл: axi_aura_data_provider.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#ifndef AXI_AURA_DATA_PROVIDER_H
+#define AXI_AURA_DATA_PROVIDER_H
+
+#include  "xil_types.h"
+#include  "xil_io.h"
+#include "xparameters.h"
+
+#define REGW_CONT_MODE			0
+#define REGW_COMMANDS			1
+#define REGW_SET_GEN_MODE		2
+#define REGW_GTU_LEN_IN_CLK		3
+#define REGW_FRAMES_CNT			4
+#define REGW_SET_CAP_SW_PHASE	5
+#define REGW_AXIS_OUTPUTS_EN	6
+#define REGW_SYNC_LEN_IN_CLK	7
+#define REGW_SYNC_THR			8
+#define REGW_PELTIER_CTRL		9
+#define REGR_GET_STATUS			12
+#define REGR_GET_BITSTREAM_VER	31
+
+#define DATA_PROVIDER_BIT_START		0
+#define DATA_PROVIDER_BIT_STOP		1
+
+#define DATA_PROVIDER_PORT_RAW		0
+#define DATA_PROVIDER_PORT_INTEGR	1
+
+#define AuraDataProviderStart() {\
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_COMMANDS<<2), (u32)(1<<DATA_PROVIDER_BIT_START)); \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_COMMANDS<<2), (u32)(0)); \
+		}
+
+#define AuraDataProviderStop() {\
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_COMMANDS<<2), (u32)(1<<DATA_PROVIDER_BIT_STOP)); \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_COMMANDS<<2), (u32)(0)); \
+		}
+
+#define AuraDataProviderSetContMode(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_CONT_MODE), (u32)(Data))
+
+
+#define AuraDataProviderSetGenMode(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_SET_GEN_MODE<<2), (u32)(Data))
+
+#define AuraDataProviderSetGTULenInCLK(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_GTU_LEN_IN_CLK<<2), (u32)(Data))
+
+#define AuraDataProviderSetSyncInCLK(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_SYNC_LEN_IN_CLK<<2), (u32)(Data))
+
+#define AuraDataProviderSetSyncThr(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_SYNC_THR<<2), (u32)(Data))
+
+#define AuraDataProviderSetNFrames(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_FRAMES_CNT<<2), (u32)(Data))
+
+#define AuraDataProviderSetCAPSWPhase(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_SET_CAP_SW_PHASE<<2), (u32)(Data))
+
+#define AuraDataProviderIsReady() \
+		(!Xil_In32(XPAR_AURA_PROVIDER_0_BASEADDR + (u32)(REGR_GET_STATUS<<2)))
+
+#define AuraDataProviderEnOutputPorts(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_AXIS_OUTPUTS_EN<<2), (u32)(Data))
+
+#define AuraDataProviderEnPerlier(Data) \
+		Xil_Out32((XPAR_AURA_PROVIDER_0_BASEADDR) + (u32)(REGW_PELTIER_CTRL<<2), (u32)(Data))
+
+#define AuraDataProviderGetBitStreamVer() \
+		Xil_In32(XPAR_AURA_PROVIDER_0_BASEADDR + (u32)(REGR_GET_BITSTREAM_VER<<2))
+
+
+
+#endif
+
+
+
+==================================================
+Файл: axi_time_register.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ *Vivado/Vitis  2023.1
+Zynq7000 xc7z020
+Сгенерируй ядро для AXI4lite.
+Язык VHDL.
+Название ядра axi_time_register.`
+Ядро содержит два регистра.
+1. Регистр секундного времени.
+1.1. Значение регистра можно читать/записывать через AXI4lite
+1.2. Значение регистра можно инкрементировать на единицу через AXI4lite
+1.3. Значение регистра можно инкрементировать на единицу по фронту с внешнего порта.
+1.3.1. Должна быть возможность включения(1)/отключения(0) функции "инкрементировать на единицу по фронту с внешнего порта".  Включение/отключение реализуется через AXI4lite.
+1.4. В ядре должен быть внутренний генератор секундных импульсов.
+1.5. Значение регистра можно инкрементировать на единицу по фронту с внутреннего генератора секундных импульсов.
+1.5.1. Должна быть возможность включения(1)/отключения(0) функции "инкрементировать на единицу по фронту с внутреннего генератора секундных импульсов".  Включение/отключение реализуется через AXI4lite.
+2. Регистр микросекундного времени.
+2.1. В ядре должен быть внутренний генератор микросекундных импульсов.
+2.2. Регистр инкрементируется от внутреннего генератора микросекундных импульсов.
+2.3. Регистр сбрасывается при инкременте регистра секундного времени.
+3. Timestamp
+3.1. Ядро имеет внешний порт stamp.
+3.2. Ядро копирует значения Регистра секундного времени и Регистра микросекундного времени в два другие регистра. Эти регистры содержат timestamps.
+3.2. Значения регистров timestamp можно вычитать через AXI4lite.
+4. В ядре должен быть счетчик фронтов с внешнего порта, по которым происходит инкремент секундного регистра.
+4.1. Значение счетчика можно вычитать через AXI4lite.
+5. В ядре должен быть счетчик фронтов с внешнего порта, по которым происходит копирование в timestamp.
+5.1. Значение счетчика можно вычитать через AXI4lite.
+ *
+ *
+ *
+ * @author    aabcompass
+ */
+#ifndef AXI_TIME_REGISTER_H_
+#define AXI_TIME_REGISTER_H_
+
+/***************************** Include Files *******************************/
+
+#include "xil_io.h"
+#include "xstatus.h"
+#include "xparameters.h" // Включаем для доступа к адресам железа
+
+/************************** Constant Definitions ***************************/
+
+/**
+ * @file axi_time_register.h
+ * @brief Driver for the AXI Time Register IP core.
+ *
+ * This version of the driver is hard-coded to a single IP instance
+ * using the base address defined in xparameters.h.
+ */
+
+/**
+ * @brief Base address of the AXI_TIME_REGISTER IP core.
+ *
+ * @note Убедитесь, что это имя (`XPAR_AXI_TIME_REGISTER_0_S_AXI_BASEADDR`)
+ *       соответствует тому, что сгенерировано в вашем файле xparameters.h.
+ */
+#define AXI_TIME_REG_BASEADDR XPAR_AXI_TIME_REGISTER_0_BASEADDR
+
+/**************************** Register Offsets *****************************/
+
+#define AXI_TIME_REG_TIME_SEC_OFFSET         0x00
+#define AXI_TIME_REG_INC_SEC_CMD_OFFSET      0x04
+#define AXI_TIME_REG_CONTROL_OFFSET          0x08
+#define AXI_TIME_REG_TIME_USEC_OFFSET        0x0C
+#define AXI_TIME_REG_TIMESTAMP_SEC_OFFSET    0x10
+#define AXI_TIME_REG_TIMESTAMP_USEC_OFFSET   0x14
+#define AXI_TIME_REG_EXT_SEC_INC_CNT_OFFSET  0x18
+#define AXI_TIME_REG_STAMP_CNT_OFFSET        0x1C
+
+/************************* Control Register Masks **************************/
+
+#define AXI_TIME_REG_CONTROL_EN_EXT_INC_MASK  0x00000001  // Bit 0: Enable external increment
+#define AXI_TIME_REG_CONTROL_EN_INT_INC_MASK  0x00000002  // Bit 1: Enable internal 1Hz increment
+
+/************************** Low-Level API Macros ***************************/
+
+/**
+ * @brief Writes a value to a register in the axi_time_register core.
+ * @param RegOffset is the register offset.
+ * @param Data is the value to write.
+ */
+#define AXI_TIME_REG_WriteReg(RegOffset, Data) \
+    Xil_Out32(AXI_TIME_REG_BASEADDR + (RegOffset), (u32)(Data))
+
+/**
+ * @brief Reads a value from a register in the axi_time_register core.
+ * @param RegOffset is the register offset.
+ * @return The read value.
+ */
+#define AXI_TIME_REG_ReadReg(RegOffset) \
+    Xil_In32(AXI_TIME_REG_BASEADDR + (RegOffset))
+
+/************************** High-Level API Macros **************************/
+
+// --- Seconds Register (TIME_SEC) ---
+#define AXI_TIME_REG_SetTimeSec(seconds) \
+    AXI_TIME_REG_WriteReg(AXI_TIME_REG_TIME_SEC_OFFSET, seconds)
+
+#define AXI_TIME_REG_GetTimeSec() \
+    AXI_TIME_REG_ReadReg(AXI_TIME_REG_TIME_SEC_OFFSET)
+
+// --- Increment Command (INC_SEC_CMD) ---
+#define AXI_TIME_REG_CmdIncrementSec() \
+    AXI_TIME_REG_WriteReg(AXI_TIME_REG_INC_SEC_CMD_OFFSET, 1) // Data value doesn't matter
+
+// --- Control Register (CONTROL) ---
+#define AXI_TIME_REG_SetControl(control_value) \
+    AXI_TIME_REG_WriteReg(AXI_TIME_REG_CONTROL_OFFSET, control_value)
+
+#define AXI_TIME_REG_GetControl() \
+    AXI_TIME_REG_ReadReg(AXI_TIME_REG_CONTROL_OFFSET)
+
+// --- Helper macros for Control Register bits ---
+#define AXI_TIME_REG_EnableExtIncrement() \
+    AXI_TIME_REG_SetControl(AXI_TIME_REG_GetControl() | AXI_TIME_REG_CONTROL_EN_EXT_INC_MASK)
+
+#define AXI_TIME_REG_DisableExtIncrement() \
+    AXI_TIME_REG_SetControl(AXI_TIME_REG_GetControl() & ~AXI_TIME_REG_CONTROL_EN_EXT_INC_MASK)
+
+#define AXI_TIME_REG_EnableIntIncrement() \
+    AXI_TIME_REG_SetControl(AXI_TIME_REG_GetControl() | AXI_TIME_REG_CONTROL_EN_INT_INC_MASK)
+
+#define AXI_TIME_REG_DisableIntIncrement() \
+    AXI_TIME_REG_SetControl(AXI_TIME_REG_GetControl() & ~AXI_TIME_REG_CONTROL_EN_INT_INC_MASK)
+
+
+// --- Read-Only Registers ---
+#define AXI_TIME_REG_GetTimeUsec() \
+    AXI_TIME_REG_ReadReg(AXI_TIME_REG_TIME_USEC_OFFSET)
+
+#define AXI_TIME_REG_GetTimestampSec() \
+    AXI_TIME_REG_ReadReg(AXI_TIME_REG_TIMESTAMP_SEC_OFFSET)
+
+#define AXI_TIME_REG_GetTimestampUsec() \
+    AXI_TIME_REG_ReadReg(AXI_TIME_REG_TIMESTAMP_USEC_OFFSET)
+
+#define AXI_TIME_REG_GetExtIncCount() \
+    AXI_TIME_REG_ReadReg(AXI_TIME_REG_EXT_SEC_INC_CNT_OFFSET)
+
+#define AXI_TIME_REG_GetStampCount() \
+    AXI_TIME_REG_ReadReg(AXI_TIME_REG_STAMP_CNT_OFFSET)
+
+
+/************************** Function Prototypes ****************************/
+
+/**
+ * @brief Runs a self-test on the driver/device.
+ * @return XST_SUCCESS if the test passes, otherwise XST_FAILURE.
+ */
+int AXI_TIME_REG_SelfTest(void);
+
+
+#endif /* AXI_TIME_REGISTER_H_ */
+
+
+
+==================================================
+Файл: canbus.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#ifndef CANBUS_H
+#define CANBUS_H
+
+#define BIT_UNICAN_HEAD_IS_DATA 	28
+#define BIT_UNICAN_HEAD_SENDER		14
+#define BIT_UNICAN_HEAD_RECEIVER	0
+
+#define UNICAN_HEAD_IS_CMD			0
+#define UNICAN_HEAD_IS_DATA			1
+
+#define CMD_ID_TEST					0x0001
+
+#define CMD_ID_D1					0x1233
+#define CMD_ID_D3					0x1234
+
+int RecvFrame();
+int CanPsConfig();
+int SendFrame(u32 ID_29bit, u8* data, u32 len);
+void ProcessCANframe(u8* RxFrame);
+u32 IsCanEmpty();
+
+#endif
+
+
+
+==================================================
+Файл: emmc_test.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     eMMC Read/Write Speed Test Module
+ */
+#ifndef EMMC_TEST_H
+#define EMMC_TEST_H
+
+#include "xil_types.h"
+
+// Размер блока 10 КБ
+#define EMMC_TEST_BLOCK_SIZE    10240
+
+// Количество блоков для теста (1000 блоков * 10 КБ = ~10 МБ)
+#define EMMC_TEST_NUM_BLOCKS    1000
+
+/**
+ * @brief Запускает тест скорости записи и чтения eMMC.
+ * @param logical_drive Строка с логическим диском, например "0:/" или "1:/".
+ */
+void Run_eMMC_SpeedTest(const char* logical_drive);
+
+#endif /* EMMC_TEST_H */
+
+
+
+==================================================
+Файл: fsbl.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+/******************************************************************************
+* Copyright (c) 2012 - 2022 Xilinx, Inc.  All rights reserved.
+* Copyright (c) 2022 - 2023, Advanced Micro Devices, Inc. All Rights Reserved.
+* SPDX-License-Identifier: MIT
+******************************************************************************/
+
+/*****************************************************************************/
+/**
+*
+* @file fsbl.h
+*
+* Contains the function prototypes, defines and macros for the
+* First Stage Boot Loader (FSBL) functionality
+*
+* <pre>
+* MODIFICATION HISTORY:
+*
+* Ver	Who	Date		Changes
+* ----- ---- -------- -------------------------------------------------------
+* 1.00a	jz	03/04/11	Initial release
+* 2.00a	mb 	06/06/12	Removed the qspi define, will be picked from
+*						xparameters.h file
+* 3.00a np/mb 08/08/12	Added the error codes for the FSBL hook errors.
+* 						Added the debug levels
+* 4.00a sgd 02/28/13	Removed DDR initialization check
+*                       Removed DDR ECC initialization code
+*						Modified hand off address check to 1MB
+*						Added RSA authentication support
+*						Removed LPBK_DLY_ADJ register setting code as we use
+* 					 	divisor 8
+*						Removed check for Fabric is already initialized
+*
+* 						CR's fixed and description
+* 						689026:	FSBL doesn't hold PL resets active during
+* 						bit download
+* 						Resolution: PL resets are released just before
+* 						handoff
+*
+* 						689077:	FSBL hangs at Handoff clearing the
+* 						TX UART buffer
+*						Resolution: STDOUT_BASEADDRESS macro value changes
+*						based UART select, hence used STDOUT_BASEADDRESS
+*						as UART base address
+*
+* 						695578: FSBL failed to load standalone application
+* 						in secure bootmode
+*               		Resolution: Application will be placed at load address
+*               		instead of DDR temporary address
+*
+*               		699475: FSBL functionality is broken and its
+*               		not able to boot in QSPI/NAND bootmode
+*               		Resolution: New flags are added DevCfg driver
+*               		for handling loopback
+*               		XDCFG_CONCURRENT_NONSEC_READ_WRITE
+*                       XDCFG_CONCURRENT_SECURE_READ_WRITE
+*
+*               		683145: Define stack area for FIQ, UNDEF modes
+*               		in linker file
+*               		Resolution: FSBL linker modified to create stack area
+*               		for FIQ, UNDEF
+*                       
+*                       705664: FSBL fails to decrypt the bitstream when 
+*                       the image is AES encrypted using non-zero key value
+*                       Resolution: Fabric cleaning will not be done
+*                       for AES-E-Fuse encryption
+*                       
+*                       Watchdog disabled for AES E-Fuse encryption
+*
+* 5.00a sgd 05/17/13    Fallback support for E-Fuse encryption
+*                       Added QSPI Flash Size > 128Mbit support
+* 					    QSPI Dual Stack support
+* 					    Added Md5 checksum support
+*
+*                       CR's fixed and description
+*                       692045	FSBL: Linker script of FSBL has PHDR workaround,
+* 					    this needs to be fixed
+* 					    Resolution: Removed PHDR from Linker file
+*                       
+*                       704287	FSBL: fsbl.h file has a few error codes that 
+*                       are not used by FSBL, that needs to be removed
+*                       Resolution: Removed unused error codes
+*
+*                       704379	FSBL: Check if DDR is in proper state before
+*                       handoff
+* 					    Resolution: Added DDR initialization check
+* 					                           
+*                       709077	If FSBL_DEBUG and FSBL_DEBUG_INFO are defined, 
+*                       the debug level is FSBL_DEBUG only.
+*                       
+*                       710128 FSBL: Linux boot failing without load attribute
+*                       set for Linux partitions in BIF
+*                       Resolution: FSBL will load partitions with valid load
+*                       address and stop loading if any invalid load address
+*
+*                       708728 Issues seen while making HP interconnect
+*                       32 bit wide
+*                       Resolution: ps7_post_config function generated by PCW
+*                       will be called after Bit stream download
+*                       Added MMC support
+* 6.00a	kc	07/31/2013	CR's fixed and description
+* 						724166 FSBL doesn’t use PPK authenticated by Boot ROM
+* 						 for authenticating the Partition images
+* 						Resolution: FSBL now uses the PPK left by Boot ROM in
+* 						OCM for authencating the SPK
+*
+* 						724165 Partition Header used by FSBL is not
+* 						authenticated
+* 						Resolution: FSBL now authenticates the partition header
+*
+* 						691150 ps7_init does not check for peripheral
+* 						initialization failures or timeout on polls
+* 						Resolution: Return value of ps7_init() is now checked
+* 						by FSBL and prints the error string
+*
+* 						708316  PS7_init.tcl file should have Error mechanism
+* 						for all mask_poll
+* 						Resolution: Return value of ps7_init() is now checked
+* 						by FSBL and prints the error string
+*
+* 						732062 FSBL fails to build if UART not available
+* 						Resolution: Added define to call xil_printf only
+* 						if uart is defined
+*
+* 						722979 Provide customer-friendly changelogs in FSBL
+* 						Resolution: Added CR description for all the files
+*
+* 						732865 Backward compatibility for ps7_init function
+*						Resolution: Added a new define for ps7_init success
+*						and value is defined based on ps7_init define
+*
+*						Fix for CR#739711 - FSBL not able to read Large
+*						QSPI (512M) in IO Mode
+*						Resolution: Modified the address calculation
+*						algorithm in dual parallel mode for QSPI
+*
+* 7.00a kc  10/18/13    Integrated SD/MMC driver
+*			10/23/13	Support for armcc compiler added
+*						741003 FSBL has to check the HMAC error status after 
+*						decryption
+*						Resolution: Added code for checking the error status 
+*						after PCAP completion
+*						739968 FSBL should do the QSPI config settings for 
+*						Dual parallel configuration in IO mode
+*						Resolution: Added QSPI config settings in qspi.c
+*						724620 FSBL: How to handle PCAP_MODE after bitstream 
+*						configuration.
+*						Resolution: PCAP_MODE and PCAP_PR bits are now cleared  
+* 						after PCAP transfer completion
+*						726178 In the 14.6 FSBL function FabricInit() PROG_B 
+*						is kept active for 5mS.
+*						Resolution: PROG_B is now kept active for 5ms only in case 
+*						if efuse is the aes key source.
+*						755245 FSBL does not load partition if eMMC has only 
+*						one partition
+*						Resolution: Changed the if condition for MMC
+*			12/04/13    764382 FSBL: How to handle PCAP_MODE after bitstream 
+*						configuration
+*						Resolution: Reverted back the changes of 724620. PCAP_MODE
+*						and PCAP_PR bits are not changed
+* 8.00a kc  01/16/13    767798 Fsbl MD5 Checksum failiure for encrypted images
+* 						Resolution: For checksum enabled partitions, total 
+*						total partition image length is copied now.
+*						761895 FSBL should authenticate image only if
+*						partition owner was not set to u-boot
+*						Resolution: Partition owner check added in 
+*						image_mover.c
+* 			02/20/14	775631 - FSBL: FsblGetGlobalTimer() is not proper
+*						Resolution: Function argument is updated from value
+*						to pointer to reflect updated value
+* 9.00a kc  04/16/14	773866 - SetPpk() will fail on secure fallback
+*						unless FSBL* and FSBL are identical in length
+*						Resolution: PPK is set only once now.
+*						785778 - FSBL takes 8 seconds to
+* 						authenticate (RSA) a bitstream on zc706
+* 						Resolution: Data Caches are enabled only for
+* 						authentication.
+* 						791245 - Use of xilrsa in fsbl
+* 						Resolution: Rsa library is removed from fsbl source
+* 						and xilrsa is used from BSP
+* 10.00a kc 07/15/14	804595 Zynq FSBL - Issues with
+* 						fallback image offset handling using MD5
+* 						Resolution: Updated the checksum offset to add with
+* 						image base address
+* 						782309 Fallback support for AES
+* 						encryption with E-Fuse - Enhancement
+* 						Resolution: Same as 773866
+* 						809336 Minor code cleanup
+* 						Resolution Minor code changes
+*        kc 08/27/14	820356 - FSBL compilation fails with IAR compiler
+* 						Resolution: Change of __asm__ to __asm
+* 11.00a kv 10/08/14	826030 - FSBL:LinearBootDeviceFlag is not initialized
+*						in IO mode case.Due to which the variable is
+*						remaining in unknown state.
+*						Resolution: LinearBootDeviceFlag is initialized 0
+*						in main.c
+* 12.00a ssc 12/11/14	839182 - FSBL -In the file sd.c, f_mount is called with
+*                       two arguments but f_mount is expecting the 3 arguments
+*                       from build 2015.1_1210_1, causing compilation error.
+*						Resolution: Arguments for f_mount in InitSD() are
+*						changed as per new signature.
+* 13.00a ssc 04/10/15	846899 - FSBL -In the file pcap.c, to clear DMA done
+*                       count, devcfg.INT_STS register is written to, which is
+*                       not correct.
+*                       Resolution: Corresponding fields in the devcfg.STATUS
+*                       register are written to, for clearing DMA done count.
+* 14.00a gan 01/13/16   869081 -(2016.1)FSBL -In qspi.c, FSBL picks the qspi
+*						read command from LQSPI_CFG register instead of hard
+*		   				coded read command (0x6B).
+* 15.00a gan 07/21/16   953654 -(2016.3)FSBL -In pcap.c/pcap.h/main.c,
+* 						Fabric Initialization sequence is modified to check
+* 						the PL power before sequence starts and checking INIT_B
+* 						reset status twice in case of failure.
+* 16.00a gan 08/02/16   Fix for CR# 955897 -(2016.3)FSBL -
+* 						In pcap.c, check pl power through MCTRL register
+* 						for 3.0 and later versions of silicon.
+* 17.00a bsv 27/03/18	Fix for CR# 996973  Add code under JTAG_ENABLE_LEVEL_SHIFTERS macro
+* 						to enable level shifters in jtag boot mode.
+* 18.00a ka  10/29/18   Fix for CR# 1006294 Added macro for FORCE_USE_AES_EXCLUDE
+* 19.0   vns 03/18/22   Fixed CR#1125470, added FsblPrintArray() prototype
+* 20.0   ng  12/08/22   Updated SDK release version
+*
+* </pre>
+*
+* </pre>
+*
+* @note
+*
+* Flags in FSBL
+*
+* FSBL_PERF
+*
+* This Flag can be set at compilation time. This flag is set for
+* measuring the performance of FSBL.That is the time taken to execute is
+* measured.when this flag is set.Execution time with reference to
+* global timer is taken here
+*
+* Total Execution time is the time taken for executing FSBL till handoff
+* to any application .
+* If there is a bitstream in the partition header then the
+* execution time includes the copying of the bitstream to DDR
+* (in case of SD/NAND bootmode)
+* and programming the devcfg dma is accounted.
+*
+* FSBL provides two debug levels
+* DEBUG GENERAL - fsbl_printf under this category will appear only when the
+* FSBL_DEBUG flag is set during compilation
+* DEBUG_INFO - fsbl_printf under this category will appear when the
+* FSBL_DEBUG_INFO flag is set during compilation
+* For a more detailed output log can be used.
+* FSBL_DEBUG_RSA - Define this macro to print more detailed values used in
+* RSA functions
+* These macros are input to the fsbl_printf function
+*
+* DEBUG LEVELS
+* FSBL_DEBUG level is level 1, when this flag is set all the fsbl_prints
+* that are with the DEBUG_GENERAL argument are shown
+* FSBL_DEBUG_INFO is level 2, when this flag is set during the
+* compilation , the fsbl_printf with DEBUG_INFO will appear on the com port
+*
+* DEFAULT LEVEL
+* By default no print messages will appear.
+*
+* NON_PS_INSTANTIATED_BITSTREAM
+*
+* FSBL will not enable the level shifters for a NON PS instantiated
+* Bitstream.This flag can be set during compilation for a NON PS instantiated
+* bitstream
+*
+* ECC_ENABLE
+* This flag will be defined in the ps7_init.h file when ECC is enabled
+* in the DDR configuration (XPS GUI)
+*
+* RSA_SUPPORT
+* This flag is used to enable authentication feature
+* Default this macro disabled, reason to avoid increase in code size
+*
+* MMC_SUPPORT
+* This flag is used to enable MMC support feature
+*
+* JTAG_ENABLE_LEVEL_SHIFTERS
+* FSBL will not enable the level shifters for jtag boot mode. This flag can be
+* set during compilation for jtag boot mode to enable level shifters.
+*
+* FORCE_USE_AES_EXCLUDE
+* Defining this flag will exclude the feature, forcing every partition to be
+* encrypted when EFUSE_SEC_EN bit is set.
+* This flag can be set/unset during compilation.
+* By default this flag is unset/undefined which enables the above feature
+* Note : Changing the default behaviour is not recommended from
+* Security perspective.
+*
+*******************************************************************************/
+#ifndef XIL_FSBL_H
+#define XIL_FSBL_H
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/***************************** Include Files *********************************/
+#include "xil_io.h"
+#include "xparameters.h"
+#include "xpseudo_asm.h"
+#include "xil_printf.h"
+//#include "pcap.h"
+//#include "fsbl_debug.h"
+//#include "ps7_init.h"
+#ifdef FSBL_PERF
+#include "xtime_l.h"
+#include <stdio.h>
+#endif
+
+
+/************************** Constant Definitions *****************************/
+/*
+ * SDK release version
+ */
+#define SDK_RELEASE_YEAR	2023
+#define SDK_RELEASE_QUARTER	1
+
+#define WORD_LENGTH_SHIFT	2
+
+/*
+ * On a Successful handoff to an application FSBL sets this SUCCESS code
+ */
+#define SUCCESSFUL_HANDOFF		0x1	/* Successful Handoff */
+
+/*
+ * Backward compatibility for ps7_init
+ */
+#ifdef NEW_PS7_ERR_CODE
+#define FSBL_PS7_INIT_SUCCESS	PS7_INIT_SUCCESS
+#else
+#define FSBL_PS7_INIT_SUCCESS	(1)
+#endif
+
+/*
+ * ERROR CODES
+ * The following are the Error codes that FSBL uses
+ * If the Debug prints are enabled only then the error codes will be
+ * seen on the com port.Without the debug prints enabled no error codes will
+ * be visible.There are not saved in any register
+ * Boot Mode States used for error and status output
+ * Error codes are defined below
+ */
+#define ILLEGAL_BOOT_MODE		0xA000 /**< Illegal boot mode */
+#define ILLEGAL_RETURN			0xA001 /**< Illegal return */
+#define PCAP_INIT_FAIL			0xA002 /**< Pcap driver Init Failed */
+#define DECRYPTION_FAIL			0xA003 /**< Decryption Failed */
+#define BITSTREAM_DOWNLOAD_FAIL	0xA004 /**< Bitstream download fail */
+#define DMA_TRANSFER_FAIL		0xA005 /**< DMA Transfer Fail */
+#define INVALID_FLASH_ADDRESS	0xA006 /**< Invalid Flash Address */
+#define DDR_INIT_FAIL			0xA007 /**< DDR Init Fail */
+#define NO_DDR					0xA008 /**< DDR missing */
+#define SD_INIT_FAIL			0xA009 /**< SD Init fail */
+#define NAND_INIT_FAIL			0xA00A /**< Nand Init Fail */
+#define PARTITION_MOVE_FAIL		0xA00B /**< Partition move fail */
+#define AUTHENTICATION_FAIL		0xA00C /**< Authentication fail */
+#define INVALID_HEADER_FAIL		0xA00D /**< Invalid header fail */
+#define GET_HEADER_INFO_FAIL	0xA00E /**< Get header fail */
+#define INVALID_LOAD_ADDRESS_FAIL	0xA00F /**< Invalid load address fail */
+#define PARTITION_CHECKSUM_FAIL		0xA010 /**< Partition checksum fail */
+#define RSA_SUPPORT_NOT_ENABLED_FAIL	0xA011 /**< RSA not enabled fail */
+#define PS7_INIT_FAIL			0xA012 /**< ps7 Init Fail */
+#define PARTITION_LOAD_FAIL            0xA013 /**< Partition load fail*/
+/*
+ * FSBL Exception error codes
+ */
+#define EXCEPTION_ID_UNDEFINED_INT	0xA301 /**< Undefined INT Exception */
+#define EXCEPTION_ID_SWI_INT		0xA302 /**< SWI INT Exception */
+#define EXCEPTION_ID_PREFETCH_ABORT_INT	0xA303 /**< Prefetch Abort xception */
+#define EXCEPTION_ID_DATA_ABORT_INT	0xA304 /**< Data Abort Exception */
+#define EXCEPTION_ID_IRQ_INT		0xA305 /**< IRQ Exception Occurred */
+#define EXCEPTION_ID_FIQ_INT		0xA306 /**< FIQ Exception Occurred */
+
+/*
+ * FSBL hook routine failures
+ */
+#define FSBL_HANDOFF_HOOK_FAIL		0xA401 /**< FSBL handoff hook failed */
+#define FSBL_BEFORE_BSTREAM_HOOK_FAIL	0xA402 /**< FSBL before bit stream
+						download hook failed */
+#define FSBL_AFTER_BSTREAM_HOOK_FAIL	0xA403 /**< FSBL after bitstream
+						download hook failed */
+
+/*
+ * Watchdog related Error codes
+ */
+#define WDT_RESET_OCCURED		0xA501 /**< WDT Reset happened in FSBL */
+#define WDT_INIT_FAIL			0xA502 /**< WDT driver INIT failed */
+
+/*
+ * SLCR Registers
+ */
+#define PS_RST_CTRL_REG			(XPS_SYS_CTRL_BASEADDR + 0x200)
+#define FPGA_RESET_REG			(XPS_SYS_CTRL_BASEADDR + 0x240)
+#define RESET_REASON_REG		(XPS_SYS_CTRL_BASEADDR + 0x250)
+#define RESET_REASON_CLR		(XPS_SYS_CTRL_BASEADDR + 0x254)
+#define REBOOT_STATUS_REG		(XPS_SYS_CTRL_BASEADDR + 0x258)
+#define BOOT_MODE_REG			(XPS_SYS_CTRL_BASEADDR + 0x25C)
+#define PS_LVL_SHFTR_EN			(XPS_SYS_CTRL_BASEADDR + 0x900)
+
+/*
+ * Efuse Status Register
+ */
+#define EFUSE_STATUS_REG			(0xF800D010)  /**< Efuse Status Register */
+#define EFUSE_STATUS_RSA_ENABLE_MASK (0x400)  /**< Status of RSA enable */
+
+/*
+ * PS reset control register define
+ */
+#define PS_RST_MASK			0x1	/**< PS software reset */
+
+/*
+ * SLCR BOOT Mode Register defines
+ */
+#define BOOT_MODES_MASK			0x00000007 /**< FLASH types */
+
+/*
+ * Boot Modes
+ */
+#define JTAG_MODE			0x00000000 /**< JTAG Boot Mode */
+#define QSPI_MODE			0x00000001 /**< QSPI Boot Mode */
+#define NOR_FLASH_MODE		0x00000002 /**< NOR Boot Mode */
+#define NAND_FLASH_MODE		0x00000004 /**< NAND Boot Mode */
+#define SD_MODE				0x00000005 /**< SD Boot Mode */
+#define MMC_MODE			0x00000006 /**< MMC Boot Device */
+
+#define RESET_REASON_SRST		0x00000020 /**< Reason for reset is SRST */
+#define RESET_REASON_SWDT		0x00000001 /**< Reason for reset is SWDT */
+
+/*
+ * Golden image offset
+ */
+#define GOLDEN_IMAGE_OFFSET		0x8000
+
+/*
+ * Silicon Version
+ */
+#define SILICON_VERSION_1 0
+#define SILICON_VERSION_2 1
+#define SILICON_VERSION_3 2
+#define SILICON_VERSION_3_1 3
+
+/*
+ * DDR start address for storing the data temporarily(1M)
+ * Need to finalize correct logic
+ */
+#ifdef XPAR_PS7_DDR_0_S_AXI_BASEADDR
+#define DDR_START_ADDR 	XPAR_PS7_DDR_0_S_AXI_BASEADDR
+#define DDR_END_ADDR	XPAR_PS7_DDR_0_S_AXI_HIGHADDR
+#else
+/*
+ * In case of PL DDR, this macros defined based PL DDR address
+ */
+#define DDR_START_ADDR 	0x00
+#define DDR_END_ADDR	0x00
+#endif
+
+#define DDR_TEMP_START_ADDR 	DDR_START_ADDR
+/*
+ * DDR test pattern
+ */
+#define DDR_TEST_PATTERN	0xAA55AA55
+#define DDR_TEST_OFFSET		0x100000
+/*
+ *
+ */
+#define QSPI_DUAL_FLASH_SIZE	0x2000000; /*32MB*/
+#define QSPI_SINGLE_FLASH_SIZE	0x1000000; /*16MB*/
+#define NAND_FLASH_SIZE			0x8000000; /*128MB*/
+#define NOR_FLASH_SIZE			0x2000000; /*32MB*/
+#define	LQSPI_CFG_OFFSET		0xA0
+#define LQSPI_CFG_DUAL_FLASH_MASK	0x40000000
+
+/*
+ * These are the SLCR lock and unlock macros
+ */
+#define SlcrUnlock()	Xil_Out32(XPS_SYS_CTRL_BASEADDR + 0x08, 0xDF0DDF0D)
+#define SlcrLock()		Xil_Out32(XPS_SYS_CTRL_BASEADDR + 0x04, 0x767B767B)
+
+#define IMAGE_HEADER_CHECKSUM_COUNT 10
+
+/* Boot ROM Image defines */
+#define IMAGE_WIDTH_CHECK_OFFSET        (0x020)	/**< 0xaa995566 Width Detection word */
+#define IMAGE_IDENT_OFFSET              (0x024) /**< 0x584C4E58 "XLNX" */
+#define IMAGE_ENC_FLAG_OFFSET           (0x028) /**< 0xA5C3C5A3 */
+#define IMAGE_USR_DEF_OFFSET            (0x02C)	/**< undefined  could be used as  */
+#define IMAGE_SOURCE_ADDR_OFFSET        (0x030)	/**< start address of image  */
+#define IMAGE_BYTE_LEN_OFFSET           (0x034)	/**< length of image> in bytes  */
+#define IMAGE_DEST_ADDR_OFFSET          (0x038)	/**< destination address in OCM */
+#define IMAGE_EXECUTE_ADDR_OFFSET       (0x03c)	/**< address to start executing at */
+#define IMAGE_TOT_BYTE_LEN_OFFSET       (0x040)	/**< total length of image in bytes */
+#define IMAGE_QSPI_CFG_WORD_OFFSET      (0x044)	/**< QSPI configuration data */
+#define IMAGE_CHECKSUM_OFFSET           (0x048) /**< Header Checksum offset */
+#define IMAGE_IDENT                     (0x584C4E58) /**< XLNX pattern */
+
+/* Reboot status register defines:
+ * 0xF0000000 for FSBL fallback mask to notify Boot Rom
+ * 0x60000000 for FSBL to mark that FSBL has not handoff yet
+ * 0x00FFFFFF for user application to use across soft reset
+ */
+#define FSBL_FAIL_MASK		0xF0000000
+#define FSBL_IN_MASK		0x60000000
+
+/* The address that holds the base address for the image Boot ROM found */
+#define BASEADDR_HOLDER		0xFFFFFFF8
+
+/**************************** Type Definitions *******************************/
+
+/************************** Function Prototypes ******************************/
+
+void OutputStatus(u32 State);
+void FsblFallback(void);
+
+int FsblSetNextPartition(int Num);
+void *(memcpy_rom)(void * s1, const void * s2, u32 n);
+char *strcpy_rom(char *Dest, const char *Src);
+
+void ClearFSBLIn(void);
+void MarkFSBLIn(void);
+void FsblHandoff(u32 FsblStartAddr);
+u32 GetResetReason(void);
+
+#ifdef FSBL_PERF
+void FsblGetGlobalTime (XTime * tCur);
+void FsblMeasurePerfTime (XTime tCur, XTime tEnd);
+#endif
+void GetSiliconVersion(void);
+void FsblHandoffExit(u32 FsblStartAddr);
+void FsblHandoffJtagExit();
+void FsblPrintArray (u8 *Buf, u32 Len, char *Str);
+/************************** Variable Definitions *****************************/
+extern int SkipPartition;
+
+/***************** Macros (Inline Functions) Definitions *********************/
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif	/* end of protection macro */
+
+
+
+==================================================
+Файл: hican.h
+==================================================
+///**
+// * @project   AURA-1 / AURA-2 / SONET
+// * @brief     [Main program]
+// *
+// * @author    aabcompass
+// */
+//#ifndef HICAN_H
+//#define HICAN_H
+//
+//#include "sonet.h"
+//
+//#define BIT_HICAN_HEAD_IS_DATA				28
+//#define BIT_HICAN_SENDER_ADDR				22
+//#define BIT_HICAN_RECEIVER_ADDR				16
+//#define BIT_HICAN_IS_ANSWER					15
+//#define BIT_HICAN_CONFIRM_REQUIRED			14
+//#define BIT_HICAN_DATA_SEQ					14
+//#define BIT_HICAN_DATA_PRESENT				13
+//#define BIT_HICAN_FRAME_NUM_MODE_16			8
+//#define BIT_HICAN_FRAME_ATTR				8
+//#define BIT_HICAN_FRAME_INFO_ID				0
+//
+//#define HICAN_HEAD_CMD						0
+//#define HICAN_HEAD_DATA						1
+//
+//#define HICAN_HEAD_NOT_ANSWER				0
+//#define HICAN_HEAD_IS_ANSWER				1
+//
+//#define HICAN_HEAD_CONFIRM_NOT_REQUIRED 	0
+//#define HICAN_HEAD_CONFIRM_IS_REQUIRED 		1
+//
+//#define HICAN_HEAD_DATA_NOT_PRESENT			0
+//#define HICAN_HEAD_DATA_PRESENT				1
+//
+//#define HICAN_DATA_SEQ_START				0
+//#define HICAN_DATA_SEQ_CONT					1
+//#define HICAN_DATA_SEQ_END					2
+//#define HICAN_DATA_SEQ_END_CONF				3
+//
+//#define HICAN_FRAME_MAX_LEN			8
+//
+//#endif
+
+
+
+==================================================
+Файл: ps7_init.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+///******************************************************************************
+//*
+//* Copyright (C) 2010-2020 Xilinx, Inc.  All rights reserved.
+//* SPDX-License-Identifier: MIT
+//******************************************************************************/
+///****************************************************************************/
+///**
+//*
+//* @file ps7_init.h
+//*
+//* This file can be included in FSBL code
+//* to get prototype of ps7_init() function
+//* and error codes
+//*
+//*****************************************************************************/
+//
+//
+//
+//
+//#ifdef __cplusplus
+//extern "C" {
+//#endif
+//
+//
+////typedef unsigned int  u32;
+//
+//
+///** do we need to make this name more unique ? **/
+////extern u32 ps7_init_data[];
+//extern unsigned long  * ps7_ddr_init_data;
+//extern unsigned long  * ps7_mio_init_data;
+//extern unsigned long  * ps7_pll_init_data;
+//extern unsigned long  * ps7_clock_init_data;
+//extern unsigned long  * ps7_peripherals_init_data;
+//
+//
+//
+//#define OPCODE_EXIT       0U
+//#define OPCODE_CLEAR      1U
+//#define OPCODE_WRITE      2U
+//#define OPCODE_MASKWRITE  3U
+//#define OPCODE_MASKPOLL   4U
+//#define OPCODE_MASKDELAY  5U
+//#define NEW_PS7_ERR_CODE 1
+//
+///* Encode number of arguments in last nibble */
+//#define EMIT_EXIT()                   ( (OPCODE_EXIT      << 4 ) | 0 )
+//#define EMIT_CLEAR(addr)              ( (OPCODE_CLEAR     << 4 ) | 1 ) , addr
+//#define EMIT_WRITE(addr,val)          ( (OPCODE_WRITE     << 4 ) | 2 ) , addr, val
+//#define EMIT_MASKWRITE(addr,mask,val) ( (OPCODE_MASKWRITE << 4 ) | 3 ) , addr, mask, val
+//#define EMIT_MASKPOLL(addr,mask)      ( (OPCODE_MASKPOLL  << 4 ) | 2 ) , addr, mask
+//#define EMIT_MASKDELAY(addr,mask)      ( (OPCODE_MASKDELAY << 4 ) | 2 ) , addr, mask
+//
+///* Returns codes  of PS7_Init */
+//#define PS7_INIT_SUCCESS   (0)    // 0 is success in good old C
+//#define PS7_INIT_CORRUPT   (1)    // 1 the data is corrupted, and slcr reg are in corrupted state now
+//#define PS7_INIT_TIMEOUT   (2)    // 2 when a poll operation timed out
+//#define PS7_POLL_FAILED_DDR_INIT (3)    // 3 when a poll operation timed out for ddr init
+//#define PS7_POLL_FAILED_DMA      (4)    // 4 when a poll operation timed out for dma done bit
+//#define PS7_POLL_FAILED_PLL      (5)    // 5 when a poll operation timed out for pll sequence init
+//
+//
+///* Silicon Versions */
+//#define PCW_SILICON_VERSION_1 0
+//#define PCW_SILICON_VERSION_2 1
+//#define PCW_SILICON_VERSION_3 2
+//
+///* This flag to be used by FSBL to check whether ps7_post_config() proc exixts */
+//#define PS7_POST_CONFIG
+//
+///* Freq of all peripherals */
+//
+//#define APU_FREQ  666666687
+//#define DDR_FREQ  533333374
+//#define DCI_FREQ  10158730
+//#define QSPI_FREQ  200000000
+//#define SMC_FREQ  10000000
+//#define ENET0_FREQ  10000000
+//#define ENET1_FREQ  10000000
+//#define USB0_FREQ  60000000
+//#define USB1_FREQ  60000000
+//#define SDIO_FREQ  50000000
+//#define UART_FREQ  50000000
+//#define SPI_FREQ  10000000
+//#define I2C_FREQ  111111115
+//#define WDT_FREQ  111111115
+//#define TTC_FREQ  50000000
+//#define CAN_FREQ  23809523
+//#define PCAP_FREQ  200000000
+//#define TPIU_FREQ  200000000
+//#define FPGA0_FREQ  50000000
+//#define FPGA1_FREQ  10000000
+//#define FPGA2_FREQ  10000000
+//#define FPGA3_FREQ  10000000
+//
+//
+///* For delay calculation using global registers*/
+//#define SCU_GLOBAL_TIMER_COUNT_L32	0xF8F00200
+//#define SCU_GLOBAL_TIMER_COUNT_U32	0xF8F00204
+//#define SCU_GLOBAL_TIMER_CONTROL	0xF8F00208
+//#define SCU_GLOBAL_TIMER_AUTO_INC	0xF8F00218
+//
+//int ps7_config( unsigned long*);
+//int ps7_init();
+//int ps7_post_config();
+//int ps7_debug();
+//char* getPS7MessageInfo(unsigned key);
+//
+//void perf_start_clock(void);
+//void perf_disable_clock(void);
+//void perf_reset_clock(void);
+//void perf_reset_and_start_timer();
+//int get_number_of_cycles_for_delay(unsigned int delay);
+//#ifdef __cplusplus
+//}
+//#endif
+//
+
+
+
+==================================================
+Файл: sd.h
+==================================================
+/******************************************************************************
+* Copyright (c) 2012 - 2020 Xilinx, Inc.  All rights reserved.
+* SPDX-License-Identifier: MIT
+******************************************************************************/
+
+/*****************************************************************************/
+/**
+*
+* @file sd.h
+*
+* This file contains the interface for the Secure Digital (SD) card
+*
+* <pre>
+* MODIFICATION HISTORY:
+*
+* Ver	Who	Date		Changes
+* ----- ---- -------- -------------------------------------------------------
+* 1.00a bh	03/10/11 Initial release
+* 7.00a kc  10/18/13 Integrated SD/MMC driver
+*
+* </pre>
+*
+* @note
+*
+******************************************************************************/
+#ifndef ___SD_H___
+#define ___SD_H___
+
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+
+/************************** Function Prototypes ******************************/
+
+#if defined(XPAR_PS7_SD_0_S_AXI_BASEADDR) || defined(XPAR_XSDPS_0_BASEADDR)
+u32 InitSD(const char *);
+
+u32 SDAccess( u32 SourceAddress,
+		u32 DestinationAddress,
+		u32 LengthWords);
+
+void ReleaseSD(void);
+void read_BOOT_bin(u32 offset, u32 size, char* dest_addr);
+int get_file_size(char*);
+
+#endif
+/************************** Variable Definitions *****************************/
+#ifdef __cplusplus
+}
+#endif
+
+
+#endif /* ___SD_H___ */
+
+
+
+
+==================================================
+Файл: sd_sci_data.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     Scientific Data SD Card Interface
+ * * ==============================================================================
+ * ТЕХНИЧЕСКОЕ ЗАДАНИЕ:
+ * ==============================================================================
+ * Модуль для чтения/записи научных данных на SD.
+ * Комментарии к коду на англ. языке.
+ * Модуль включает следующие функции:
+ * * 1. SDstartRecording(int dir_name, int filename, char* data, int num_bytes, FIL** descriptor)
+ * Проверяет наличие в корневом каталоге директории с этим именем (директории имеют только циферные имена).
+ * Если ее нет, создает. Внутри директории dir_name открывает для записи новый файл с именем filename
+ * (файлы имеют циферные имена UNIX_TIME. В основном имени файла 7 разрядов, в расширении - три разряда).
+ * Записывает в файл данные с указателя data в объеме num_bytes. Возвращает дескриптор файла через параметр.
+ * * 2. SDcontinueRecording(FIL* descriptor, char* data, int num_bytes)
+ * Дописывает в файл данные с указателя data в объеме num_bytes по дескриптору descriptor.
+ * * 3. SDstopRecording(FIL* descriptor)
+ * Закрывает файл descriptor.
+ * * 4. SDstartReading(int dir_name, int filename, char* data, int num_bytes, FIL** descriptor)
+ * Внутри директории dir_name открывает для чтения файл с именем filename.
+ * Вычитывает данные из файла с нулевой позиции. Переносит по указателю data в кол-во num_bytes.
+ * Возвращает дескриптор файла через параметр.
+ * * 5. SDcontinueReading(FIL* descriptor, char* data, int num_bytes, int pos)
+ * Продолжает вычитывание данных из файла с позиции pos. Переносит по указателю data в кол-во num_bytes.
+ * * 6. SDremove(int dir_name, int filename)
+ * Удаляет файл.
+ * * 7. SDgenerateListing4dir(int dir_name)
+ * Генерирует файл listing, в котором в бинарном формате перечисляются все файлы данной директории
+ * {filename (32 bit), filesize (32 bit)}. LittleEndian. Без заголовков.
+ * Файл [пере]записывает в эту же директорию.
+ * * 8. SDgenerateListingRoot()
+ * Генерирует файл listing, в котором в бинарном формате перечисляются все директории корневой директории. Формат тот же.
+ * * 9. SDopenListing(int dir_name, uint32_t* size, FIL** descriptor)
+ * Возвращает через параметр размер листинга (в байтах) из соответствующей директории.
+ * Если dir_name == 0, то - из корневого каталога.
+ * Возвращает через параметр дескриптор файла-листинга через указатель.
+ * * 10. SDremoveAllDirs()
+ * Удаляет все директории с файлами.
+ * * Для чтения листинга будем использовать SDcontinueReading
+ * Сгенерировать также SDlibTest()
+ * Директории не удаляем.
+ * Каждая функция при необходимости:
+ * - При возникновении ошибки возвращает ее отрицательный код.
+ * - Дескрипторы - это 32-битные указатели на объект структуры FIL
+ * - Избегать использования sprintf, printf. Нет DDR. Мало памяти.
+ * ==============================================================================
+ */
+
+#ifndef SD_SCI_DATA_H
+#define SD_SCI_DATA_H
+
+#include "ff.h"
+#include "xil_types.h"
+
+/* Error Codes */
+#define SD_OK                    0
+#define SD_ERR_FILE_SYS         -1  /* FatFs API error */
+#define SD_ERR_NO_SPACE         -2  /* Insufficient free space */
+#define SD_ERR_DIR_FULL         -3  /* Directory has >= 65530 files */
+#define SD_ERR_NOT_FOUND        -4  /* File/Dir not found */
+#define SD_ERR_IO               -5  /* Read/Write size mismatch */
+#define SD_ERR_NO_DESC          -6  /* No free FIL descriptors in memory pool */
+#define SD_ERR_INVALID_PARAM    -7  /* Null pointer or invalid argument */
+
+#define SD_LOGICAL_DRIVE        "0:/"
+#define MAX_FILES_PER_DIR       65530
+#define MAX_OPEN_FILES          5
+
+/* Listing item structure (8 bytes, Little Endian inherently on ARM) */
+typedef struct {
+    uint32_t name_val; /* Directory name or File name (Unix Time) */
+    uint32_t size_val; /* File size (0 for directories) */
+} SD_ListingItem_t;
+
+/* --- API Prototypes --- */
+
+int SDstartRecording(uint32_t dir_name, uint32_t filename, char* data, uint32_t num_bytes, FIL** descriptor);
+int SDcontinueRecording(FIL* descriptor, char* data, uint32_t num_bytes);
+int SDstopRecording(FIL* descriptor);
+
+int SDstartReading(uint32_t dir_name, uint32_t filename, char* data, uint32_t num_bytes, FIL** descriptor);
+int SDcontinueReading(FIL* descriptor, char* data, uint32_t num_bytes, uint32_t pos, uint32_t* bytes_read);
+
+int SDremove(uint32_t dir_name, uint32_t filename);
+
+int SDgenerateListing4dir(uint32_t dir_name);
+int SDgenerateListingRoot(void);
+int SDopenListing(uint32_t dir_name, uint32_t* size, FIL** descriptor);
+
+int SDremoveAllDirs(void);
+int SDgetFreeSpace(uint32_t* mb_free);
+
+void SDlibTest(void);
+/**
+ * @brief Generates a test file with an increasing u32 pattern.
+ * * @param dir_name    Directory name (created if not exists)
+ * @param filename    File name
+ * @param total_bytes Total size of the file to generate
+ * @param increment   Step value for the increasing u32 pattern
+ * @return int        SD_OK (0) on success, or negative error code
+ */
+int SDcreatePatternFile(uint32_t dir_name, uint32_t filename, uint32_t total_bytes, uint32_t increment);
+void SDprintFileSystemContents(void);
+#endif /* SD_SCI_DATA_H */
+
+
+
+==================================================
+Файл: sonet.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#ifndef SONET_H
+#define SONET_H
+
+#include "xbasic_types.h"
+
+
+#define VER_INFO "a10301"
+
+#define USE_UART_COMMANDS	1
+#define USE_EMMC_TEST		0
+#define START_UMMEDIATELLY	0
+
+#define PROTOCOL_UNICAN
+//#define PROTOCOL_HICAN
+//#define USED_CAN_PROTOCOL PROTOCOL_HICAN
+
+#define CANBUS_BCK_ADDR   		0x0001
+#define CANBUS_SONET_ADDR 		0x002F
+#define CANBUS_SONET_BROADCAST	0x0000
+#define CANBUS_SONET_ADDR_MASK 	0x3FFF
+
+
+#define HICAN_RSSA_ADDR		0x21
+#define HICAN_SONET_ADDR	0x23
+
+
+#define N_OF_COL_FS						6
+#define N_OF_ROWS_FS					6
+#define N_OF_PIX_FS   					(N_OF_COL_FS*N_OF_ROWS_FS)
+
+#define N_OF_PIX_SPECTRUM				4
+#define N_OF_PIX_LIMB					6
+
+#define N_OF_PIX_TOTAL					(N_OF_PIX_FS + N_OF_PIX_SPECTRUM + N_OF_PIX_LIMB)
+
+#define N_OF_FRAMES_D1_V0 				25
+#define N_OF_FRAMES_D3_V0 				80
+
+#define FLASH_UPDATE_ARRAY_SIZE_BYTES	2048
+
+#define N_OF_TEMP_SENSORS				8
+
+#define CHANNEL_RAW		0
+#define CHANNEL_INT		1
+
+#define N_DEFAULT_INTEGRATION			65536
+#define N_DEFAULT_INTEGRATION_2FRAMES	1
+
+typedef struct
+{
+	u16 w_0xABCD; //common for all arrays
+	u16 data_id; //identifies specific file
+} FileHeader;
+
+typedef struct
+{
+	u16 w_0xFFFE; //common for all arrays
+	u16 data_id; //identifies specific array
+	u16 array_size; // number of bytes in sci data
+	u16 packet_counter; //for data searching
+} SonetHeader;
+
+typedef struct
+{
+	u16 pixels_fs[N_OF_PIX_FS];
+	u16 pixels_limb[N_OF_PIX_LIMB];
+	u16 pixels_spectrum[N_OF_PIX_SPECTRUM];
+} Sonet_sensors_AURA_1;
+
+typedef struct
+{
+	u32 pixels_fs[N_OF_PIX_FS];
+	u32 pixels_limb[N_OF_PIX_LIMB];
+	u32 pixels_spectrum[N_OF_PIX_SPECTRUM];
+} Sonet_sensors_AURA_1_int;
+
+
+typedef struct
+{
+	u32 n_gtu; /*Number of GTUs from the last PPS*/
+	u32 unix_time; /*Number of seconds from power-on. This time can be adjusted to a battery time*/
+} TimeStamp_dual;
+
+// Структура параметров, получаемых с борта
+typedef struct
+{
+	u32 latitude;
+	u32 longitude;
+	u32 altitude;
+	u32 unix_timestamp;
+} Geospatial;
+
+typedef struct
+{
+	u8 temp_sensor[N_OF_TEMP_SENSORS];
+} Temp_sensors;
+
+typedef struct
+{
+	// Unix timestamp
+	TimeStamp_dual ts;
+	// Flags
+	u8 trig_type;
+	u8 hv1;
+	u8 hv2;
+	u8 hv3;
+	Temp_sensors temp_sensors;
+	Sonet_sensors_AURA_1 frames[N_OF_FRAMES_D1_V0];
+} DATA_TYPE_SON_D1_V0;
+
+typedef struct
+{
+	// Unix timestamp
+	TimeStamp_dual ts;
+	// Flags
+	u8 trig_type;
+	u8 hv1;
+	u8 hv2;
+	u8 hv3;
+	Temp_sensors temp_sensors;
+	u32 k_integration;
+	Sonet_sensors_AURA_1_int frames[N_OF_FRAMES_D3_V0];
+} DATA_TYPE_SON_D3_V0;
+
+typedef struct
+{
+	// Unix timestamp
+	TimeStamp_dual ts;
+	// Flags
+	uint32_t trig_type;
+	Geospatial geospatial;
+	u16 hv1_ph;
+	u16 hv2_sp;
+	u16 hv3_limb;
+	u16 status_word;
+	Temp_sensors temp_sensors;
+	Sonet_sensors_AURA_1_int frames[N_OF_FRAMES_D3_V0];
+} DATA_TYPE_SON_D3_V1;
+
+typedef struct
+{
+	SonetHeader sh;
+	DATA_TYPE_SON_D1_V0 payload;
+}
+Z_DATA_TYPE_SON_D1_V0;
+
+typedef struct
+{
+	FileHeader fh;
+	DATA_TYPE_SON_D3_V0 payload;
+}
+Z_DATA_TYPE_SON_D3_V0;
+
+typedef struct
+{
+	FileHeader fh;
+	DATA_TYPE_SON_D3_V1 payload;
+}
+Z_DATA_TYPE_SON_D3_V1;
+
+// Listings structures
+#define ID_DIR_LISTING 0x1237
+#pragma pack(push, 1)
+typedef struct
+{
+	u32 file_numerical_name;     //CAN message 2
+	u32 file_size;               //CAN message 2
+	u16 is_last_record;          //CAN message 3 (0 - not last, 1 - last)
+	u16 reserved_pad;            //CAN message 3
+}
+Listing_record;
+
+typedef struct
+{
+	SonetHeader sonet_header;    //CAN message 1
+	Listing_record listing_record;
+	u16 crc;                     //CAN message 3
+}
+Z_Listing_record;
+
+
+#define FILE_FRAGMENT_SIZE	(sizeof(u32)*N_OF_PIX_TOTAL*4)
+
+#define ID_FILE_FRAGMENT 0x1236
+typedef struct
+{
+	u32 file_numerical_name;   //CAN message 2
+	u32 file_offset;
+	u16 fragment_size;         //CAN message 3
+	u16 is_last_record;          //CAN message 3 (0 - not last, 1 - last)
+	u8 data[FILE_FRAGMENT_SIZE];
+}
+File_fragment;
+
+typedef struct
+{
+	SonetHeader sonet_header;  //CAN message 1
+	File_fragment file_fragment;
+	u16 crc;
+}
+Z_File_fragment;
+
+
+#pragma pack(pop)
+
+// Структура данных телеметрии
+//typedef struct
+//{
+//	SonetHeader sonet_header;   //CAN message 0 //стандартный заголовок
+//	u16 counter;                //CAN message 1 // Счетчик отправленных пакетов телеметрии
+//	u16 voltage_code;                           //Код напряжения питания ядра Xilinx
+//	Temp_sensors temp_sensors;  //CAN message 2 // Значения с 4х датчиков температуры
+//	Geospatial geospatial;      //CAN message 3-4 // latitude longitude altitude  unix_timestamp
+//}
+//Telemetry_packet;
+
+//
+
+
+#define CMD_GET_VER				0x01
+#define CMD_GET_BITSTREAM_VER	0x02
+#define CMD_RUN_ONCE			0x07
+#define CMD_MONITORING_ON		0x08
+#define CMD_MONITORING_OFF		0x09
+#define CMD_SAVE_TO_CATALOG		0x0B
+
+#define CMD_GET_PPS_CNT			0x10
+#define CMD_SET_PPS_INTERNAL	0x11
+
+#define CMD_SET_TIME_BCD		0x18 //not implemented
+#define CMD_SET_TIME_BIN		0x19
+
+#define CMD_BREAKDOWN_MODE		0x20
+#define CMD_BREAKDOWN_VOLT		0x21
+
+#define CMD_SET_INTEGRATION		0x30 /*0x0030 0x0000 <integration 32bit */
+#define CMD_SET_INTEGRATION2	0x31 /*0x0031 0x0000 <integration 32bit */
+#define CMD_SET_CHANNEL			0x34 /*0x0034 0x0000  <channel  32bit>  */
+#define CMD_SET_SYNC_THR		0x35 /*0x0035 0x0000  <channel  32bit>  */
+#define CMD_SET_PHASE			0x36 /*0x0036 0x0000  <channel  32bit>  */
+
+#define CMD_PELTIER_CTRL		0x40 /*0x4000  0x0000  0x0000  0x0001 */
+
+#define CMD_GET_EMMC_FREE_SPACE	0x60
+#define CMD_SET_CURRENT_DIR		0x61
+#define CMD_GET_LISTING			0x62
+#define CMD_SET_CURRENT_FILE	0x63
+#define CMD_GET_FILE_FRAGMENT	0x64
+#define CMD_RM_FILE				0x65
+#define CMD_RM_ALL_SCI			0x66
+#define CMD_CREATE_TEST_FILE    0x67
+
+
+#define CMD_CH_DIR				0x80
+//#define CMD_STOP_UPL_BOOT_BIN	0x30
+
+#define CMD_BOOT_INIT_STRUCT	0xD1
+#define CMD_BOOT_SET_BOOT_ADDR	0xD2
+#define CMD_BOOT_SET_ELF_ADDR	0xD3
+
+
+#define RCPT_DIRECT_FLASH_UPDATE 0xE0 /*0x00E0 0x0001(success) 0x0802 <counter>*/
+#define CMD_FORMAT_QSPI_FLASH_0	0xF0 /*Erase 64 kB: 00F0 0x0000 <start> <size> divided by 256*/
+#define CMD_FORMAT_QSPI_FLASH_1	0xF1 /*Erase 4 kB: 00F1 0x0000 <start> <size> divided by 256*/
+#define CMD_QSPI_GLOBAL_OFFSET	0xF2 /*set global offset 00F2 0x0000 <offset> 0x0000 divided by 65536*/
+
+
+//#define CMD_SET_UNIXTIME		0xF6
+//#define CMD_GET_UNIXTIME		0xF7
+
+//#define CANBUS_DATA_ID			0x00F0
+#define CANBUS_DATA_DIRECT_FLASH_UPDATE		0x00F0 /*0xFFFE 0x00F0 0x0802 <counter>*/
+#define CANBUS_
+
+#define DATA_BASE_VALUE				0x8000
+#define DATA_D_OFFSET			0 /* 4bit: 1..15: 1-D1, 3-D3, ...*/
+#define DATA_FS_SIZE_OFFSET		4 /* 2bit: 1..2: 1-8x8, 2 - 6x6*/
+#define DATA_TYPE_OFFSET		12 /*3bit: 1..7: 1-SCI, 2-TELEMETRY */
+//0x9011 - D1
+//0x9013 - D3
+//0xA003 - thermometers
+
+
+#endif
+
+
+
+==================================================
+Файл: unican.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+#ifndef UNICAN_H
+#define UNICAN_H
+
+#include "xbasic_types.h"
+
+void ProcessUNICANFrame(u8* RxFrame);
+int SendFrameUnicanLong(u16 id, u8* data, u16 len);
+
+#endif
+
+
+
+==================================================
+Файл: xqspips_flash_polled_example.h
+==================================================
+/**
+ * @project   AURA-1 / AURA-2 / SONET
+ * @brief     [Main program]
+ *
+ * @author    aabcompass
+ */
+
+#ifndef XQSPIPS_FLASH_POLLED_EXAMPLE_H
+#define XQSPIPS_FLASH_POLLED_EXAMPLE_H
+
+#include "xqspips.h"		/* QSPI device driver */
+
+
+/*
+ * The following constants map to the XPAR parameters created in the
+ * xparameters.h file. They are defined here such that a user can easily
+ * change all the needed parameters in one place.
+ */
+#define QSPI_DEVICE_ID		XPAR_XQSPIPS_0_DEVICE_ID
+#define QSPI_SIZE	33554432
+
+/*
+ * The following constants define the commands which may be sent to the FLASH
+ * device.
+ */
+#define WRITE_STATUS_CMD	0x01
+#define WRITE_CMD		0x02
+#define READ_CMD		0x03
+#define WRITE_DISABLE_CMD	0x04
+#define READ_STATUS_CMD		0x05
+#define WRITE_ENABLE_CMD	0x06
+#define FAST_READ_CMD		0x0B
+#define DUAL_READ_CMD		0x3B
+#define QUAD_READ_CMD		0x6B
+#define BULK_ERASE_CMD		0xC7
+#define	SEC_ERASE_CMD		0xD8
+#define READ_ID				0x9F
+#define SECTOR_4KB_ERASE_CMD	0x21
+
+/*
+ * The following constants define the offsets within a FlashBuffer data
+ * type for each kind of data.  Note that the read data offset is not the
+ * same as the write data because the QSPI driver is designed to allow full
+ * duplex transfers such that the number of bytes received is the number
+ * sent and received.
+ */
+#define COMMAND_OFFSET		0 /* FLASH instruction */
+#define ADDRESS_1_OFFSET	1 /* MSB byte of address to read or write */
+#define ADDRESS_2_OFFSET	2 /* Middle byte of address to read or write */
+#define ADDRESS_3_OFFSET	3 /* LSB byte of address to read or write */
+#define ADDRESS_4_OFFSET	4 /* LSB byte of address to read or write */
+#define DATA_OFFSET		4 /* Start of Data for Read/Write */
+#define DUMMY_OFFSET		4 /* Dummy byte offset for fast, dual and quad
+				   * reads
+				   */
+#define DUMMY_SIZE		1 /* Number of dummy bytes for fast, dual and
+				   * quad reads
+				   */
+#define RD_ID_SIZE		4 /* Read ID command + 3 bytes ID response */
+#define BULK_ERASE_SIZE		1 /* Bulk Erase command size */
+#define SEC_ERASE_SIZE		4 /* Sector Erase command + Sector address */
+#define PARAM_ERASE_CMD_SIZE		4U /*for 4kB*/
+
+/*
+ * The following constants specify the extra bytes which are sent to the
+ * FLASH on the QSPI interface, that are not data, but control information
+ * which includes the command and address
+ */
+#define OVERHEAD_SIZE		4
+
+/*
+ * The following constants specify the page size, sector size, and number of
+ * pages and sectors for the FLASH.  The page size specifies a max number of
+ * bytes that can be written to the FLASH with a single transfer.
+ */
+#define SECTOR_SIZE		0x10000
+#define NUM_SECTORS		0x100
+#define NUM_PAGES		0x10000
+#define PAGE_SIZE		256
+
+/* Number of flash pages to be written.*/
+#define PAGE_COUNT		16
+
+/* Flash address to which data is ot be written.*/
+#define TEST_ADDRESS		0x00055000
+#define UNIQUE_VALUE		0x05
+/*
+ * The following constants specify the max amount of data and the size of the
+ * the buffer required to hold the data and overhead to transfer the data to
+ * and from the FLASH.
+ */
+#define MAX_DATA		(PAGE_COUNT * PAGE_SIZE)
+
+/**************************** Type Definitions *******************************/
+
+/***************** Macros (Inline Functions) Definitions *********************/
+
+/************************** Function Prototypes ******************************/
+
+void FlashErase(XQspiPs *QspiPtr, u32 Address, u32 ByteCount);
+void FlashErase_ab(u32 Address, u32 ByteCount, int type);
+
+void FlashWrite(XQspiPs *QspiPtr, u32 Address, u32 ByteCount, u8 Command);
+void FlashWrite_ab(u32 address, char* data, u32 byteCount);
+
+void FlashRead(XQspiPs *QspiPtr, u32 Address, u32 ByteCount, u8 Command);
+void FlashRead_ab(u32 address, char* data, u32 byteCount);
+
+int FlashReadID(void);
+
+void FlashQuadEnable(XQspiPs *QspiPtr);
+
+int QspiFlashPolledExample(XQspiPs *QspiInstancePtr, u16 QspiDeviceId);
+
+
+#endif
+
+
+
